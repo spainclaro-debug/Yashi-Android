@@ -375,17 +375,136 @@ private val GLOBAL_FIX_JS = """
   var style = document.createElement('style');
   style.id = 'yashi-global-fix';
   style.textContent = [
-    '.reader-settings.modal {',
-    '  top: 50% !important; left: 50% !important; right: auto !important; bottom: auto !important;',
-    '  transform: translate(-50%, -50%) !important;',
-    '  width: min(92vw, 30rem) !important; max-width: 92vw !important;',
-    '  max-height: 80vh !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important;',
-    '  border-radius: 0.75rem !important; z-index: 300 !important;',
-    '}',
-    '.migrate-modal, div[style*="z-index: 120"] { z-index: 500 !important; }',
-    '.migrate-modal > div { max-height: 85vh !important; overflow-y: auto !important; }'
-  ].join('\n');
+    '.reader-settings.modal { z-index: 300 !important; }',
+    '.migrate-modal { z-index: 500 !important; }',
+    'div[style*="z-index: 120"] { z-index: 500 !important; }'
+  ].join(String.fromCharCode(10));
   (document.head || document.documentElement).appendChild(style);
+
+  // Android WebView can report a layout viewport that does not match what is
+  // actually on screen, so vh-based sizes collapse the dialogs to a single
+  // row. Size/center them in pixels from visualViewport instead.
+  function metrics() {
+    var vv = window.visualViewport;
+    var lw = window.innerWidth || document.documentElement.clientWidth || 360;
+    var lh = window.innerHeight || document.documentElement.clientHeight || 640;
+    if (vv && vv.width > 0 && vv.height > 0) {
+      return { x: vv.offsetLeft || 0, y: vv.offsetTop || 0, w: vv.width, h: vv.height, scale: vv.scale || 1, lw: lw, lh: lh };
+    }
+    return { x: 0, y: 0, w: lw, h: lh, scale: 1, lw: lw, lh: lh };
+  }
+
+  function setPx(el, prop, value) {
+    try { el.style.setProperty(prop, value, 'important'); } catch (e) {}
+  }
+
+  function fitReaderSettings(m) {
+    var v = metrics();
+    var width = Math.min(Math.floor(v.w * 0.94), 512);
+    var height = Math.max(240, Math.floor(v.h * 0.88));
+    setPx(m, 'position', 'fixed');
+    setPx(m, 'left', Math.floor(v.x + v.w / 2) + 'px');
+    setPx(m, 'top', Math.floor(v.y + v.h / 2) + 'px');
+    setPx(m, 'right', 'auto');
+    setPx(m, 'bottom', 'auto');
+    setPx(m, 'transform', 'translate(-50%, -50%)');
+    setPx(m, 'width', width + 'px');
+    setPx(m, 'max-width', width + 'px');
+    setPx(m, 'height', height + 'px');
+    setPx(m, 'max-height', height + 'px');
+    setPx(m, 'margin', '0');
+    setPx(m, 'border-radius', '0.75rem');
+    setPx(m, 'overflow-y', 'auto');
+    setPx(m, 'overflow-x', 'hidden');
+    setPx(m, 'z-index', '300');
+    setPx(m, 'padding-bottom', 'calc(env(safe-area-inset-bottom) + 1rem)');
+  }
+
+  function findList(box) {
+    var list = null;
+    if (!box) return null;
+    Array.from(box.children).forEach(function(child) {
+      if (child.tagName === 'DIV' && child.style && child.style.overflowY === 'auto') list = child;
+    });
+    return list;
+  }
+
+  function fitMigrate(mm) {
+    var v = metrics();
+    setPx(mm, 'left', v.x + 'px');
+    setPx(mm, 'top', v.y + 'px');
+    setPx(mm, 'right', 'auto');
+    setPx(mm, 'bottom', 'auto');
+    setPx(mm, 'width', v.w + 'px');
+    setPx(mm, 'height', v.h + 'px');
+    setPx(mm, 'z-index', '500');
+    var box = mm.firstElementChild;
+    if (!box) return;
+    var bw = Math.min(Math.floor(v.w * 0.92), 448);
+    var bh = Math.max(240, Math.floor(v.h * 0.85));
+    setPx(box, 'width', bw + 'px');
+    setPx(box, 'max-width', bw + 'px');
+    setPx(box, 'min-width', '0');
+    setPx(box, 'max-height', bh + 'px');
+    setPx(box, 'border-radius', '0.75rem');
+    setPx(box, 'display', 'flex');
+    setPx(box, 'flex-direction', 'column');
+    var list = findList(box);
+    if (list) {
+      setPx(list, 'flex', '1 1 auto');
+      setPx(list, 'min-height', '0');
+      setPx(list, 'overflow-y', 'auto');
+    }
+  }
+
+  function diag(tag) {
+    var flag = '__yashiDiag' + tag;
+    if (window[flag]) return;
+    window[flag] = true;
+    setTimeout(function() {
+      try {
+        var bridge = window.TanoshiApp;
+        if (!bridge || !bridge.saveBackup) return;
+        var v = metrics();
+        var m = document.querySelector('.reader-settings.modal');
+        var mm = document.querySelector('.migrate-modal');
+        var box = mm ? mm.firstElementChild : null;
+        var list = findList(box);
+        var report = JSON.stringify({
+          tag: tag,
+          url: location.href,
+          metrics: v,
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+          dpr: window.devicePixelRatio,
+          readerModal: m ? {
+            rect: m.getBoundingClientRect().toJSON(),
+            scrollHeight: m.scrollHeight,
+            computedMaxHeight: getComputedStyle(m).maxHeight
+          } : null,
+          migrateModal: mm ? {
+            rect: mm.getBoundingClientRect().toJSON(),
+            boxRect: box ? box.getBoundingClientRect().toJSON() : null,
+            buttons: box ? box.querySelectorAll('button').length : null,
+            listHeight: list ? list.getBoundingClientRect().height : null
+          } : null
+        }, null, 2);
+        bridge.saveBackup('yashi-diag-' + tag + '.txt', report);
+      } catch (e) {}
+    }, 1500);
+  }
+
+  function fit() {
+    var m = document.querySelector('.reader-settings.modal');
+    if (m && getComputedStyle(m).display !== 'none') { fitReaderSettings(m); diag('reader'); }
+    var mm = document.querySelector('.migrate-modal');
+    if (mm) { fitMigrate(mm); diag('migrate'); }
+  }
+
+  fit();
+  setInterval(fit, 400);
+  document.addEventListener('DOMContentLoaded', fit);
+  window.addEventListener('resize', fit);
 })();
 """.trimIndent()
 

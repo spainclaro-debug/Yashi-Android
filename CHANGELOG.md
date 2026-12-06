@@ -3,6 +3,21 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.9-alpha
+
+### Fixed
+
+- **Reader settings and the migration dialog no longer collapse to a single
+  row.** Android WebView can report a layout viewport that does not match the
+  visible screen, so the `vh`-sized dialogs shrank to one line (settings needed
+  scrolling, the migrate dialog showed only its title). The app now sizes and
+  centres both dialogs in pixels from `window.visualViewport`: reader settings
+  is a large centered panel (88% of the visible height, up to 512px wide) that
+  shows the whole settings list, and the migration dialog uses the full visible
+  viewport with a scrollable source list.
+- The migration source fallback from 0.1.8 is kept for the rare case where the
+  frontend itself renders an empty list.
+
 ## 0.1.8-alpha
 
 ### Fixed
