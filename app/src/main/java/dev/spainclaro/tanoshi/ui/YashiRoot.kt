@@ -498,7 +498,25 @@ private val GLOBAL_FIX_JS = """
   var lastMigrate = null;
   var lastKey = '';
 
+  // Yashi is a single-device app: the account/profile and user-management
+  // entries in the web UI settings have no purpose, so hide them.
+  function cleanSettings() {
+    if (location.pathname.indexOf('/settings') !== 0) return;
+    var selectors = [
+      'a.me',
+      'a[href="/settings/user"]',
+      'a[href="/settings/users"]',
+      'a[href="/settings/users/create"]'
+    ];
+    selectors.forEach(function(selector) {
+      Array.from(document.querySelectorAll(selector)).forEach(function(el) {
+        if (el.style.display !== 'none') setPx(el, 'display', 'none');
+      });
+    });
+  }
+
   function tick() {
+    cleanSettings();
     var v = metrics();
     var key = Math.round(v.w) + 'x' + Math.round(v.h) + 'x' + Math.round(v.x) + 'x' + Math.round(v.y);
 
@@ -700,6 +718,9 @@ private val MIGRATION_FIX_JS = """
       var manga = results[0];
       var sources = (results[1] && results[1].installedSources) || [];
       if (!manga || !manga.id || !manga.source) throw new Error('manga not found');
+      sources = sources.slice().sort(function(a, b) {
+        return (a.name || '').localeCompare((b.name || ''), undefined, { sensitivity: 'base', numeric: true });
+      });
       container.textContent = '';
       sources.forEach(function(source) {
         var button = document.createElement('button');
@@ -760,6 +781,31 @@ private val MIGRATION_FIX_JS = """
     });
   }
 
+  function findList(box) {
+    var list = null;
+    if (!box) return null;
+    Array.from(box.children).forEach(function(child) {
+      if (child.tagName === 'DIV' && child.style && child.style.overflowY === 'auto') list = child;
+    });
+    return list;
+  }
+
+  function sortList(list) {
+    if (!list) return;
+    var buttons = Array.from(list.children).filter(function(el) { return el.tagName === 'BUTTON'; });
+    if (buttons.length < 2) return;
+    var names = buttons.map(function(b) { return (b.textContent || '').trim(); });
+    var sorted = names.slice().sort(function(a, b) {
+      return a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+    });
+    var alreadySorted = names.every(function(name, index) { return name === sorted[index]; });
+    if (alreadySorted) return;
+    buttons.sort(function(a, b) {
+      return (a.textContent || '').trim().localeCompare((b.textContent || '').trim(), undefined, { sensitivity: 'base', numeric: true });
+    });
+    buttons.forEach(function(b) { list.appendChild(b); });
+  }
+
   var activeModal = null;
 
   setInterval(function() {
@@ -772,8 +818,9 @@ private val MIGRATION_FIX_JS = """
     var box = modal.firstElementChild;
     if (!box) return;
 
-    // Dialog sizing/centering is handled once by GLOBAL_FIX_JS. Rewriting
-    // styles on every tick made the blurred glass layers flicker on WebView.
+    // Alphabetical source list (the frontend renders sources in plugin load
+    // order). Sorting only reorders when it is actually out of order.
+    sortList(findList(box));
 
     if (modal !== activeModal) {
       activeModal = modal;

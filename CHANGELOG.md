@@ -3,6 +3,19 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.11-alpha
+
+### Changed
+
+- **The per-manga Migrate dialog lists sources alphabetically** instead of the
+  plugin load order. This applies to the frontend's own list and to the
+  app's fallback list; picking a source still starts the normal migration
+  flow.
+- **Removed the account/profile and user-management entries from Settings.**
+  Yashi is single-device with a local auto-created account, so the "User"
+  profile card and the admin "Users" entry are hidden; every other settings
+  page is unchanged.
+
 ## 0.1.10-alpha
 
 ### Fixed
