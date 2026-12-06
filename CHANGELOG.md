@@ -3,6 +3,29 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.3-alpha
+
+### Added
+
+- **Full source management in the frontend.** The **Sources** tab now mirrors
+  the Yakushi Server app's Sources screen, styled like the frontend:
+  - **Installed** sources with Bundled/User/Disabled/Update badges and
+    **Update**, **Enable/Disable** and **Remove** actions;
+  - **Available sources** with search and one-tap **Install/Update**;
+  - **Repositories**: the built-in catalog plus adding custom catalog/GitHub
+    repository links, with removal;
+  - repository warnings and action status.
+- The app bridge now exposes the extension manager state (installed, catalog,
+  repositories, failures) and the same actions the server app uses; the server
+  is hot-reloaded after every change.
+- The six-item bottom navigation (Sources added) is fixed-width so all tabs
+  stay visible on phone screens.
+
+### Fixed
+
+- The Sources page no longer depends on the old install-only bridge; it uses
+  the same management API as the Yakushi Server Sources tab.
+
 ## 0.1.2-alpha
 
 ### Fixed

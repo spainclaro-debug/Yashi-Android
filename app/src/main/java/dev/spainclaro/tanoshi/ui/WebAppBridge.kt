@@ -51,10 +51,38 @@ class WebAppBridge(
         }
     }
 
+    // -----------------------------------------------------------------------
+    // Sources (extensions) management, consumed by the web UI Sources tab
+    // -----------------------------------------------------------------------
+
+    @Volatile
+    private var cachedState: String = ""
+    @Volatile
+    private var stateSeq: Int = 0
+    @Volatile
+    private var lastMessage: String = ""
+
     /**
-     * Installs the extensions named in [sourcesJson] (`[{"id":1,"name":"..."}]`).
-     * Matching uses the extension catalog's display/name fields. When anything
-     * was installed the server is restarted so the plugins are loaded.
+     * Rebuilds the extension state JSON (installed sources, catalog, repositories)
+     * and caches it for [extensionsState]. Called by the web UI on load and after
+     * every action.
+     */
+    @JavascriptInterface
+    fun requestExtensions() {
+        scope.launch {
+            val manager = ExtensionManager(appContext)
+            refreshExtensionsState(manager)
+        }
+    }
+
+    /** Last state JSON built by [requestExtensions]. */
+    @JavascriptInterface
+    fun extensionsState(): String = cachedState
+
+    /**
+     * Installs the extensions named in [sourcesJson] (`[{"name":"..."}]`).
+     * Matching uses the catalog's name/displayName. The server is hot-reloaded
+     * afterwards so the new sources are immediately usable.
      */
     @JavascriptInterface
     fun installExtensions(sourcesJson: String) {
@@ -70,17 +98,13 @@ class WebAppBridge(
                 return@launch
             }
 
+            val catalogs = runCatching { manager.fetchCatalogs() }.getOrNull()
+            val entries = catalogs?.entries ?: emptyList()
             val installed = ArrayList<String>()
             val failed = ArrayList<String>()
-            val catalog = runCatching { manager.fetchCatalogs() }.getOrNull()
-            if (catalog == null) {
-                dispatch(installed, requestedNames)
-                return@launch
-            }
-
             for (name in requestedNames) {
                 val wanted = normalizeSourceName(name)
-                val entry = catalog.entries.firstOrNull {
+                val entry = entries.firstOrNull {
                     normalizeSourceName(it.name) == wanted ||
                         normalizeSourceName(it.displayName) == wanted
                 }
@@ -88,8 +112,7 @@ class WebAppBridge(
                     failed.add(name)
                     continue
                 }
-                val result = manager.install(entry) { _, _ -> }
-                result.fold(
+                manager.install(entry) { _, _ -> }.fold(
                     onSuccess = { installed.add(entry.displayName) },
                     onFailure = {
                         Log.w(TAG, "Could not install ${entry.displayName}", it)
@@ -98,27 +121,128 @@ class WebAppBridge(
                 )
             }
 
+            lastMessage = when {
+                installed.isNotEmpty() && failed.isEmpty() ->
+                    "Installed ${installed.joinToString(", ")}"
+                installed.isNotEmpty() ->
+                    "Installed ${installed.joinToString(", ")}; failed: ${failed.joinToString(", ")}"
+                else -> "Could not install ${failed.joinToString(", ")}"
+            }
             if (installed.isNotEmpty()) {
-                // Hot-reload the plugin directories so the new sources appear
-                // without a server restart (and without dropping the WebView).
                 runCatching { manager.reloadRunningServer().getOrThrow() }
                     .onFailure { Log.w(TAG, "Could not hot-reload extensions", it) }
             }
-            dispatch(installed, failed)
+            refreshExtensionsState(manager)
         }
     }
 
-    private fun dispatch(installed: List<String>, failed: List<String>) {
-        val detail = JSONObject().apply {
-            put("installed", JSONArray(installed))
-            put("failed", JSONArray(failed))
+    @JavascriptInterface
+    fun removeExtension(name: String) {
+        runExtensionAction("Removed $name") { it.remove(name) }
+    }
+
+    @JavascriptInterface
+    fun setExtensionEnabled(name: String, enabled: Boolean) {
+        runExtensionAction(if (enabled) "Enabled $name" else "Disabled $name") {
+            it.setExtensionEnabled(name, enabled)
         }
-        val script =
-            "window.dispatchEvent(new CustomEvent('tanoshi-extensions-changed',{detail:$detail}));"
-        val view = webViewProvider() ?: return
-        view.post {
-            runCatching { view.evaluateJavascript(script, null) }
+    }
+
+    @JavascriptInterface
+    fun addRepository(url: String) {
+        runExtensionAction("Added repository") {
+            it.addRepositoryAsync(url).map { }
         }
+    }
+
+    @JavascriptInterface
+    fun removeRepository(url: String) {
+        runExtensionAction("Removed repository") { it.removeRepository(url) }
+    }
+
+    private fun runExtensionAction(
+        successMessage: String,
+        action: suspend (ExtensionManager) -> Result<Unit>,
+    ) {
+        scope.launch {
+            val manager = ExtensionManager(appContext)
+            val result = try {
+                action(manager)
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+            result.fold(
+                onSuccess = {
+                    lastMessage = successMessage
+                    runCatching { manager.reloadRunningServer() }
+                        .onFailure { Log.w(TAG, "Could not hot-reload extensions", it) }
+                },
+                onFailure = {
+                    Log.w(TAG, "Extension action failed", it)
+                    lastMessage = "Error: ${it.message ?: it.javaClass.simpleName}"
+                },
+            )
+            refreshExtensionsState(manager)
+        }
+    }
+
+    private suspend fun refreshExtensionsState(manager: ExtensionManager) {
+        val catalogs = runCatching { manager.fetchCatalogs() }.getOrNull()
+        val entries = catalogs?.entries ?: emptyList()
+        val installed = runCatching { manager.listInstalledAsync(entries) }
+            .getOrDefault(emptyList())
+
+        val state = JSONObject()
+        synchronized(this) {
+            stateSeq += 1
+            state.put("seq", stateSeq)
+        }
+        state.put("message", lastMessage)
+
+        val installedJson = JSONArray()
+        for (extension in installed) {
+            installedJson.put(JSONObject().apply {
+                put("name", extension.name)
+                put("displayName", extension.displayName)
+                put("bundled", extension.bundled)
+                put("userInstalled", extension.userInstalled)
+                put("disabled", extension.disabled)
+                put("updateAvailable", extension.updateAvailable)
+                put("sizeBytes", extension.file.length())
+            })
+        }
+        state.put("installed", installedJson)
+
+        val catalogJson = JSONArray()
+        for (entry in entries) {
+            catalogJson.put(JSONObject().apply {
+                put("name", entry.name)
+                put("displayName", entry.displayName)
+                put("description", entry.description ?: "")
+                put("ported", entry.ported)
+                put("sizeBytes", entry.sizeBytes)
+                put("repoLabel", entry.repoLabel)
+            })
+        }
+        state.put("catalog", catalogJson)
+
+        val repositoriesJson = JSONArray()
+        for (repository in manager.repositories()) {
+            repositoriesJson.put(JSONObject().apply {
+                put("url", repository.catalogUrl)
+                put("label", repository.label)
+                put("isDefault", repository.isDefault)
+            })
+        }
+        state.put("repositories", repositoriesJson)
+
+        val failuresJson = JSONArray()
+        catalogs?.failures?.forEach {
+            failuresJson.put("${it.repository.label}: ${it.message}")
+        }
+        state.put("failures", failuresJson)
+
+        cachedState = state.toString()
     }
 
     private fun writeToDownloads(name: String, json: String): String =

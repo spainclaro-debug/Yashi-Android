@@ -185,13 +185,14 @@ index 1ddd8a7..126b172 100644
                  }),
 diff --git a/crates/tanoshi-web/src/sources.rs b/crates/tanoshi-web/src/sources.rs
 new file mode 100644
-index 0000000..8124de0
+index 0000000..826604d
 --- /dev/null
 +++ b/crates/tanoshi-web/src/sources.rs
-@@ -0,0 +1,429 @@
+@@ -0,0 +1,794 @@
 +use std::rc::Rc;
 +
 +use dominator::{clone, events, html, with_node, Dom};
++use futures_signals::map_ref;
 +use futures_signals::signal::{Mutable, SignalExt};
 +use futures_signals::signal_vec::{MutableVec, SignalVecExt};
 +use gloo_timers::future::TimeoutFuture;
@@ -205,29 +206,40 @@ index 0000000..8124de0
 +use crate::query;
 +use crate::utils::window;
 +
-+/// Catalog of prebuilt Android extensions (the same one the Yakushi server
-+/// app used). Fetched directly by the web UI; installs go through the app's
-+/// `TanoshiApp` bridge, which downloads the aarch64 plugin and hot-reloads the
-+/// running server.
 +const CATALOG_URL: &str =
 +    "https://raw.githubusercontent.com/spainclaro-debug/tanoshi-extension/main/android/extensions/index.json";
 +
-+#[derive(Clone, Debug)]
-+struct InstalledSource {
-+    id: i64,
-+    name: String,
-+    version: String,
-+    icon: String,
-+}
-+
-+#[derive(Clone, Debug, Deserialize)]
-+struct CatalogDocument {
++#[derive(Clone, Debug, Deserialize, Default)]
++struct InstalledExt {
 +    #[serde(default)]
-+    extensions: Vec<CatalogEntry>,
++    name: String,
++    #[serde(rename = "displayName", default)]
++    display_name: String,
++    #[serde(default)]
++    bundled: bool,
++    #[serde(rename = "userInstalled", default)]
++    user_installed: bool,
++    #[serde(default)]
++    disabled: bool,
++    #[serde(rename = "updateAvailable", default)]
++    update_available: bool,
++    #[serde(rename = "sizeBytes", default)]
++    size_bytes: i64,
 +}
 +
-+#[derive(Clone, Debug, Deserialize)]
++impl InstalledExt {
++    fn label(&self) -> &str {
++        if self.display_name.is_empty() {
++            &self.name
++        } else {
++            &self.display_name
++        }
++    }
++}
++
++#[derive(Clone, Debug, Deserialize, Default)]
 +struct CatalogEntry {
++    #[serde(default)]
 +    name: String,
 +    #[serde(rename = "displayName", default)]
 +    display_name: String,
@@ -235,6 +247,10 @@ index 0000000..8124de0
 +    description: String,
 +    #[serde(default)]
 +    ported: bool,
++    #[serde(rename = "sizeBytes", default)]
++    size_bytes: i64,
++    #[serde(rename = "repoLabel", default)]
++    repo_label: String,
 +}
 +
 +impl CatalogEntry {
@@ -247,31 +263,69 @@ index 0000000..8124de0
 +    }
 +}
 +
++#[derive(Clone, Debug, Deserialize, Default)]
++struct Repository {
++    #[serde(default)]
++    url: String,
++    #[serde(default)]
++    label: String,
++    #[serde(rename = "isDefault", default)]
++    is_default: bool,
++}
++
++#[derive(Clone, Debug, Deserialize, Default)]
++struct BridgeState {
++    #[serde(default)]
++    seq: i32,
++    #[serde(default)]
++    message: String,
++    #[serde(default)]
++    installed: Vec<InstalledExt>,
++    #[serde(default)]
++    catalog: Vec<CatalogEntry>,
++    #[serde(default)]
++    repositories: Vec<Repository>,
++    #[serde(default)]
++    failures: Vec<String>,
++}
++
 +pub struct Sources {
-+    installed: Rc<MutableVec<InstalledSource>>,
++    installed: Rc<MutableVec<InstalledExt>>,
 +    catalog: Rc<MutableVec<CatalogEntry>>,
 +    visible: Rc<MutableVec<CatalogEntry>>,
-+    installed_names: Mutable<Vec<String>>,
++    repositories: Rc<MutableVec<Repository>>,
++    failures: Rc<MutableVec<String>>,
 +    search: Mutable<String>,
++    new_repository: Mutable<String>,
++    seq: Mutable<i32>,
 +    loading: Mutable<bool>,
-+    busy: Mutable<Option<String>>,
++    busy: Mutable<bool>,
 +    status: Mutable<String>,
++    has_bridge: bool,
 +}
 +
 +impl Sources {
 +    pub fn new() -> Rc<Self> {
++        let has_bridge = android_bridge().is_some();
 +        let this = Rc::new(Self {
 +            installed: Rc::new(MutableVec::new()),
 +            catalog: Rc::new(MutableVec::new()),
 +            visible: Rc::new(MutableVec::new()),
-+            installed_names: Mutable::new(Vec::new()),
++            repositories: Rc::new(MutableVec::new()),
++            failures: Rc::new(MutableVec::new()),
 +            search: Mutable::new(String::new()),
-+            loading: Mutable::new(false),
-+            busy: Mutable::new(None),
++            new_repository: Mutable::new(String::new()),
++            seq: Mutable::new(0),
++            loading: Mutable::new(true),
++            busy: Mutable::new(false),
 +            status: Mutable::new(String::new()),
++            has_bridge,
 +        });
-+        Self::fetch_installed(this.clone());
-+        Self::fetch_catalog(this.clone());
++        if has_bridge {
++            Self::refresh(this.clone());
++        } else {
++            Self::fetch_fallback(this.clone());
++        }
 +        this
 +    }
 +
@@ -284,7 +338,7 @@ index 0000000..8124de0
 +
 +    fn rebuild_visible(this: &Rc<Self>) {
 +        let query = this.search.get_cloned().trim().to_lowercase();
-+        let entries: Vec<CatalogEntry> = this
++        let mut entries: Vec<CatalogEntry> = this
 +            .catalog
 +            .lock_ref()
 +            .iter()
@@ -295,51 +349,206 @@ index 0000000..8124de0
 +            })
 +            .cloned()
 +            .collect();
-+        let mut entries = entries;
 +        entries.sort_by_key(|entry| entry.label().to_lowercase());
 +        this.visible.lock_mut().replace_cloned(entries);
 +    }
 +
-+    fn fetch_installed(this: Rc<Self>) {
++    fn apply_state(this: Rc<Self>, state: BridgeState) {
++        let mut failures = state.failures.clone();
++        failures.retain(|failure| !failure.trim().is_empty());
++        this.failures.lock_mut().replace_cloned(failures);
++        this.installed.lock_mut().replace_cloned(state.installed);
++        this.catalog.lock_mut().replace_cloned(state.catalog);
++        let mut repositories = state.repositories;
++        repositories.sort_by_key(|repository| repository.label.to_lowercase());
++        this.repositories.lock_mut().replace_cloned(repositories);
++        this.seq.set(state.seq);
++        if !state.message.trim().is_empty() {
++            this.status.set(state.message);
++        }
++        this.loading.set(false);
++        this.busy.set(false);
++        Self::rebuild_visible(&this);
++    }
++
++    /// Calls `requestExtensions()` and waits for the app to publish a newer
++    /// state (the bridge builds it asynchronously).
++    fn refresh(this: Rc<Self>) {
++        let Some(bridge) = android_bridge() else {
++            Self::fetch_fallback(this);
++            return;
++        };
++        let before = this.seq.get();
++        this.loading.set(true);
++        let _ = call_method(&bridge, "requestExtensions", &js_sys::Array::new());
 +        spawn_local(async move {
-+            match query::fetch_sources().await {
-+                Ok(sources) => {
-+                    let mut names = Vec::with_capacity(sources.len());
-+                    let installed: Vec<InstalledSource> = sources
-+                        .iter()
-+                        .map(|source| {
-+                            names.push(Self::normalize(&source.name));
-+                            InstalledSource {
-+                                id: source.id,
-+                                name: source.name.clone(),
-+                                version: source.version.clone(),
-+                                icon: source.icon.clone(),
-+                            }
-+                        })
-+                        .collect();
-+                    this.installed_names.set(names);
-+                    this.installed.lock_mut().replace_cloned(installed);
-+                    Self::rebuild_visible(&this);
-+                }
-+                Err(error) => {
-+                    this.status.set(format!("Could not load installed sources: {error}"));
++            for _ in 0..120 {
++                TimeoutFuture::new(500).await;
++                if let Some(state) = read_bridge_state() {
++                    if state.seq > before {
++                        Self::apply_state(this, state);
++                        return;
++                    }
 +                }
 +            }
++            this.loading.set(false);
++            this.status
++                .set("The app did not report the source list. Try again.".to_string());
 +        });
 +    }
 +
-+    fn fetch_catalog(this: Rc<Self>) {
-+        this.loading.set(true);
++    /// Runs a bridge action and waits for the state it publishes afterwards.
++    fn run_action(
++        this: Rc<Self>,
++        method: &str,
++        args: &js_sys::Array,
++        pending: &str,
++        timeout_ms: usize,
++    ) {
++        let Some(bridge) = android_bridge() else {
++            return;
++        };
++        let before = this.seq.get();
++        this.busy.set(true);
++        this.status.set(pending.to_string());
++        if call_method(&bridge, method, args).is_none() {
++            this.busy.set(false);
++            this.status
++                .set("The app could not run that source action.".to_string());
++            return;
++        }
 +        spawn_local(async move {
-+            let result = async {
-+                let response = reqwest::get(CATALOG_URL).await?;
-+                let text = response.text().await?;
-+                let document: CatalogDocument = serde_json::from_str(&text)?;
-+                Ok::<_, Box<dyn std::error::Error>>(document.extensions)
++            for _ in 0..(timeout_ms / 500) {
++                TimeoutFuture::new(500).await;
++                if let Some(state) = read_bridge_state() {
++                    if state.seq > before {
++                        Self::apply_state(this, state);
++                        return;
++                    }
++                }
 +            }
-+            .await;
++            this.busy.set(false);
++            this.status.set(
++                "The app did not finish the source action. Check the source list and retry."
++                    .to_string(),
++            );
++        });
++    }
 +
-+            match result {
++    fn install(this: Rc<Self>, entry: CatalogEntry) {
++        if this.busy.get() {
++            return;
++        }
++        let payload = serde_json::json!([{ "name": entry.name }]).to_string();
++        let args = js_sys::Array::new();
++        args.push(&JsValue::from_str(&payload));
++        let label = entry.label().to_string();
++        Self::run_action(
++            this,
++            "installExtensions",
++            &args,
++            &format!("Installing {label}…"),
++            180_000,
++        );
++    }
++
++    fn update(this: Rc<Self>, extension: InstalledExt) {
++        if this.busy.get() {
++            return;
++        }
++        let payload = serde_json::json!([{ "name": extension.name }]).to_string();
++        let args = js_sys::Array::new();
++        args.push(&JsValue::from_str(&payload));
++        let label = extension.label().to_string();
++        Self::run_action(
++            this,
++            "installExtensions",
++            &args,
++            &format!("Updating {label}…"),
++            180_000,
++        );
++    }
++
++    fn remove(this: Rc<Self>, extension: InstalledExt) {
++        if this.busy.get() {
++            return;
++        }
++        let args = js_sys::Array::new();
++        args.push(&JsValue::from_str(&extension.name));
++        let label = extension.label().to_string();
++        Self::run_action(
++            this,
++            "removeExtension",
++            &args,
++            &format!("Removing {label}…"),
++            60_000,
++        );
++    }
++
++    fn toggle(this: Rc<Self>, extension: InstalledExt) {
++        if this.busy.get() {
++            return;
++        }
++        let args = js_sys::Array::new();
++        args.push(&JsValue::from_str(&extension.name));
++        args.push(&JsValue::from_bool(!extension.disabled));
++        let label = extension.label().to_string();
++        let pending = if extension.disabled {
++            format!("Enabling {label}…")
++        } else {
++            format!("Disabling {label}…")
++        };
++        Self::run_action(this, "setExtensionEnabled", &args, &pending, 60_000);
++    }
++
++    fn add_repository(this: Rc<Self>) {
++        if this.busy.get() {
++            return;
++        }
++        let url = this.new_repository.get_cloned().trim().to_string();
++        if url.is_empty() {
++            this.status
++                .set("Enter a catalog URL or a GitHub repository link.".to_string());
++            return;
++        }
++        let args = js_sys::Array::new();
++        args.push(&JsValue::from_str(&url));
++        this.new_repository.set(String::new());
++        Self::run_action(this, "addRepository", &args, "Adding repository…", 60_000);
++    }
++
++    fn remove_repository(this: Rc<Self>, repository: Repository) {
++        if this.busy.get() {
++            return;
++        }
++        let args = js_sys::Array::new();
++        args.push(&JsValue::from_str(&repository.url));
++        Self::run_action(
++            this,
++            "removeRepository",
++            &args,
++            "Removing repository…",
++            60_000,
++        );
++    }
++
++    /// Browser fallback: installed sources from GraphQL and the built-in catalog
++    /// over HTTPS. Management actions require the app.
++    fn fetch_fallback(this: Rc<Self>) {
++        spawn_local(async move {
++            if let Ok(sources) = query::fetch_sources().await {
++                let installed: Vec<InstalledExt> = sources
++                    .iter()
++                    .map(|source| InstalledExt {
++                        name: source.name.clone(),
++                        display_name: source.name.clone(),
++                        bundled: true,
++                        ..Default::default()
++                    })
++                    .collect();
++                this.installed.lock_mut().replace_cloned(installed);
++            }
++            match fetch_catalog().await {
 +                Ok(entries) => {
 +                    this.catalog.lock_mut().replace_cloned(entries);
 +                    Self::rebuild_visible(&this);
@@ -350,66 +559,22 @@ index 0000000..8124de0
 +                }
 +            }
 +            this.loading.set(false);
-+        });
-+    }
-+
-+    fn install(this: Rc<Self>, entry: CatalogEntry) {
-+        if this.busy.get_cloned().is_some() {
-+            return;
-+        }
-+        let Some(bridge) = android_bridge() else {
 +            this.status.set(
-+                "Installing sources is only available inside the Yashi app.".to_string(),
++                "Manage sources inside the Yashi app: install, update, disable or remove them there."
++                    .to_string(),
 +            );
-+            return;
-+        };
-+
-+        let label = entry.label().to_string();
-+        this.busy.set(Some(entry.name.clone()));
-+        this.status.set(format!("Installing {label}…"));
-+
-+        let payload = serde_json::json!([{
-+            "name": entry.name,
-+            "displayName": entry.display_name,
-+        }])
-+        .to_string();
-+        let args = js_sys::Array::new();
-+        args.push(&JsValue::from_str(&payload));
-+        if call_bridge(&bridge, "installExtensions", &args).is_none() {
-+            this.busy.set(None);
-+            this.status
-+                .set("The app could not start the extension installer.".to_string());
-+            return;
-+        }
-+
-+        spawn_local(async move {
-+            for _ in 0..45 {
-+                TimeoutFuture::new(1000).await;
-+                if let Ok(sources) = query::fetch_sources().await {
-+                    let wanted = Self::normalize(&label);
-+                    if sources
-+                        .iter()
-+                        .any(|source| Self::normalize(&source.name) == wanted)
-+                    {
-+                        this.busy.set(None);
-+                        this.status.set(format!("{label} installed."));
-+                        snackbar::show(format!("{label} installed"));
-+                        Self::fetch_installed(this.clone());
-+                        return;
-+                    }
-+                }
-+            }
-+            this.busy.set(None);
-+            this.status
-+                .set(format!("{label} did not appear. Check the app log and try again."));
 +        });
 +    }
++
++    // -----------------------------------------------------------------------
++    // Rendering
++    // -----------------------------------------------------------------------
 +
 +    fn render_installed(this: Rc<Self>) -> Dom {
 +        html!("div", {
 +            .children(&mut [
 +                html!("h3", {
-+                    .style("margin", "0.75rem 0.5rem 0.25rem 0.5rem")
++                    .style("margin", "0.9rem 0.5rem 0.25rem 0.5rem")
 +                    .text("Installed")
 +                }),
 +                html!("div", {
@@ -424,39 +589,75 @@ index 0000000..8124de0
 +                html!("ul", {
 +                    .class(["list", "group"])
 +                    .style("margin", "0 0.5rem 0.75rem 0.5rem")
-+                    .children_signal_vec(this.installed.signal_vec_cloned().map(|source| {
-+                        let icon = if source.icon.is_empty() {
-+                            "/icons/192.png".to_string()
-+                        } else {
-+                            source.icon.clone()
-+                        };
++                    .children_signal_vec(this.installed.signal_vec_cloned().map(clone!(this => move |extension| {
++                        let label = extension.label().to_string();
++                        let size = format_size(extension.size_bytes);
++                        let update = extension.update_available;
++                        let disabled = extension.disabled;
++                        let user_installed = extension.user_installed;
++                        let bundled = extension.bundled;
++                        let details = [
++                            if bundled { "Bundled".to_string() } else { String::new() },
++                            if user_installed { "User".to_string() } else { String::new() },
++                            size,
++                            if disabled { "Disabled".to_string() } else { String::new() },
++                            if update { "Update available".to_string() } else { String::new() },
++                        ]
++                        .into_iter()
++                        .filter(|part| !part.is_empty())
++                        .collect::<Vec<_>>()
++                        .join(" · ");
 +                        html!("li", {
 +                            .class("list-item")
 +                            .style("display", "flex")
 +                            .style("align-items", "center")
++                            .style("justify-content", "space-between")
++                            .style("gap", "0.5rem")
 +                            .children(&mut [
-+                                html!("img", {
-+                                    .style("width", "2.5rem")
-+                                    .style("height", "2.5rem")
-+                                    .style("margin-right", "0.6rem")
-+                                    .style("border-radius", "0.5rem")
-+                                    .attr("src", &icon)
-+                                }),
 +                                html!("div", {
 +                                    .style("display", "flex")
 +                                    .style("flex-direction", "column")
++                                    .style("min-width", "0")
 +                                    .children(&mut [
-+                                        html!("span", { .text(&source.name) }),
++                                        html!("span", { .text(&label) }),
 +                                        html!("span", {
-+                                            .style("font-size", "0.75rem")
++                                            .style("font-size", "0.72rem")
 +                                            .style("opacity", "0.7")
-+                                            .text(&source.version)
++                                            .text(&details)
 +                                        })
++                                    ])
++                                }),
++                                html!("div", {
++                                    .style("display", "flex")
++                                    .style("align-items", "center")
++                                    .style("gap", "0.25rem")
++                                    .style("flex-shrink", "0")
++                                    .children(&mut [
++                                        if update {
++                                            html!("button", {
++                                                .text("Update")
++                                                .event(clone!(this, extension => move |_: events::Click| Self::update(this.clone(), extension.clone())))
++                                            })
++                                        } else {
++                                            html!("div", {})
++                                        },
++                                        html!("button", {
++                                            .text(if disabled { "Enable" } else { "Disable" })
++                                            .event(clone!(this, extension => move |_: events::Click| Self::toggle(this.clone(), extension.clone())))
++                                        }),
++                                        if user_installed {
++                                            html!("button", {
++                                                .text("Remove")
++                                                .event(clone!(this, extension => move |_: events::Click| Self::remove(this.clone(), extension.clone())))
++                                            })
++                                        } else {
++                                            html!("div", {})
++                                        }
 +                                    ])
 +                                })
 +                            ])
 +                        })
-+                    }))
++                    })))
 +                })
 +            ])
 +        })
@@ -466,7 +667,7 @@ index 0000000..8124de0
 +        html!("div", {
 +            .children(&mut [
 +                html!("h3", {
-+                    .style("margin", "0.75rem 0.5rem 0.25rem 0.5rem")
++                    .style("margin", "0.9rem 0.5rem 0.25rem 0.5rem")
 +                    .text("Available sources")
 +                }),
 +                html!("div", {
@@ -484,45 +685,46 @@ index 0000000..8124de0
 +                        })
 +                    }))
 +                }),
-+                html!("div", {
-+                    .style("display", "flex")
-+                    .style("justify-content", "center")
-+                    .visible_signal(this.loading.signal())
-+                    .child(Spinner::render(Spinner::new()))
-+                }),
 +                html!("ul", {
 +                    .class(["list", "group"])
 +                    .style("margin", "0 0.5rem 0.75rem 0.5rem")
 +                    .children_signal_vec(this.visible.signal_vec_cloned().map(clone!(this => move |entry| {
 +                        let label = entry.label().to_string();
-+                        let description = entry.description.clone();
-+                        let subtitle = if entry.ported {
-+                            format!("{description} · Ported to Rust")
-+                        } else {
-+                            description
++                        let subtitle = {
++                            let mut parts = Vec::new();
++                            if !entry.description.is_empty() {
++                                parts.push(entry.description.clone());
++                            }
++                            if entry.ported {
++                                parts.push("Ported to Rust".to_string());
++                            }
++                            if !entry.repo_label.is_empty() {
++                                parts.push(entry.repo_label.clone());
++                            }
++                            parts.join(" · ")
 +                        };
-+                        let installed = this
-+                            .installed_names
-+                            .lock_ref()
-+                            .iter()
-+                            .any(|name| *name == Self::normalize(&entry.name));
-+                        let busy = this.busy.get_cloned().as_deref() == Some(entry.name.as_str());
++                        let installed = this.installed.lock_ref().iter().any(|extension| {
++                            Self::normalize(&extension.name) == Self::normalize(&entry.name)
++                        });
++                        let updatable = this.installed.lock_ref().iter().any(|extension| {
++                            Self::normalize(&extension.name) == Self::normalize(&entry.name)
++                                && extension.update_available
++                        });
 +                        html!("li", {
 +                            .class("list-item")
 +                            .style("display", "flex")
 +                            .style("align-items", "center")
 +                            .style("justify-content", "space-between")
++                            .style("gap", "0.5rem")
 +                            .children(&mut [
 +                                html!("div", {
 +                                    .style("display", "flex")
 +                                    .style("flex-direction", "column")
 +                                    .style("min-width", "0")
 +                                    .children(&mut [
++                                        html!("span", { .text(&label) }),
 +                                        html!("span", {
-+                                            .text(&label)
-+                                        }),
-+                                        html!("span", {
-+                                            .style("font-size", "0.75rem")
++                                            .style("font-size", "0.72rem")
 +                                            .style("opacity", "0.7")
 +                                            .text(&subtitle)
 +                                        })
@@ -530,24 +732,23 @@ index 0000000..8124de0
 +                                }),
 +                                html!("div", {
 +                                    .style("margin-left", "0.5rem")
++                                    .style("flex-shrink", "0")
 +                                    .children(&mut [
-+                                        if installed {
++                                        if updatable {
++                                            html!("button", {
++                                                .text("Update")
++                                                .event(clone!(this, entry => move |_: events::Click| Self::install(this.clone(), entry.clone())))
++                                            })
++                                        } else if installed {
 +                                            html!("span", {
 +                                                .style("font-size", "0.8rem")
 +                                                .style("opacity", "0.75")
 +                                                .text("Installed")
 +                                            })
-+                                        } else if busy {
-+                                            html!("span", {
-+                                                .style("font-size", "0.8rem")
-+                                                .text("Installing…")
-+                                            })
 +                                        } else {
 +                                            html!("button", {
 +                                                .text("Install")
-+                                                .event(clone!(this, entry => move |_: events::Click| {
-+                                                    Self::install(this.clone(), entry.clone());
-+                                                }))
++                                                .event(clone!(this, entry => move |_: events::Click| Self::install(this.clone(), entry.clone())))
 +                                            })
 +                                        }
 +                                    ])
@@ -557,6 +758,117 @@ index 0000000..8124de0
 +                    })))
 +                })
 +            ])
++        })
++    }
++
++    fn render_repositories(this: Rc<Self>) -> Dom {
++        html!("div", {
++            .children(&mut [
++                html!("h3", {
++                    .style("margin", "0.9rem 0.5rem 0.25rem 0.5rem")
++                    .text("Repositories")
++                }),
++                html!("ul", {
++                    .class(["list", "group"])
++                    .style("margin", "0 0.5rem 0.5rem 0.5rem")
++                    .children_signal_vec(this.repositories.signal_vec_cloned().map(clone!(this => move |repository| {
++                        let label = if repository.label.is_empty() {
++                            repository.url.clone()
++                        } else {
++                            repository.label.clone()
++                        };
++                        let url = repository.url.clone();
++                        let is_default = repository.is_default;
++                        html!("li", {
++                            .class("list-item")
++                            .style("display", "flex")
++                            .style("align-items", "center")
++                            .style("justify-content", "space-between")
++                            .style("gap", "0.5rem")
++                            .children(&mut [
++                                html!("div", {
++                                    .style("display", "flex")
++                                    .style("flex-direction", "column")
++                                    .style("min-width", "0")
++                                    .children(&mut [
++                                        html!("span", { .text(&label) }),
++                                        html!("span", {
++                                            .style("font-size", "0.7rem")
++                                            .style("opacity", "0.65")
++                                            .style("word-break", "break-all")
++                                            .text(&url)
++                                        })
++                                    ])
++                                }),
++                                html!("div", {
++                                    .style("flex-shrink", "0")
++                                    .children(&mut [
++                                        if is_default {
++                                            html!("span", {
++                                                .style("font-size", "0.75rem")
++                                                .style("opacity", "0.7")
++                                                .text("Built-in")
++                                            })
++                                        } else {
++                                            html!("button", {
++                                                .text("Remove")
++                                                .event(clone!(this, repository => move |_: events::Click| Self::remove_repository(this.clone(), repository.clone())))
++                                            })
++                                        }
++                                    ])
++                                })
++                            ])
++                        })
++                    })))
++                }),
++                html!("div", {
++                    .style("display", "flex")
++                    .style("gap", "0.4rem")
++                    .style("padding", "0 0.5rem 0.5rem 0.5rem")
++                    .children(&mut [
++                        html!("input" => HtmlInputElement, {
++                            .style("flex", "1")
++                            .style("min-width", "0")
++                            .attr("type", "text")
++                            .attr("placeholder", "Add catalog URL or GitHub repo")
++                            .attr_signal("value", this.new_repository.signal_cloned())
++                            .with_node!(input => {
++                                .event(clone!(this => move |_: events::Input| {
++                                    this.new_repository.set(input.value());
++                                }))
++                            })
++                        }),
++                        html!("button", {
++                            .text("Add")
++                            .event(clone!(this => move |_: events::Click| Self::add_repository(this.clone())))
++                        })
++                    ])
++                })
++            ])
++        })
++    }
++
++    fn render_failures(this: Rc<Self>) -> Dom {
++        html!("div", {
++            .child_signal(this.failures.signal_vec_cloned().len().map(clone!(this => move |len| {
++                (len > 0).then(|| html!("div", {
++                    .style("margin", "0 0.5rem 0.75rem 0.5rem")
++                    .style("padding", "0.6rem 0.75rem")
++                    .style("border-radius", "0.6rem")
++                    .style("background", "rgba(200,40,40,0.12)")
++                    .style("border", "1px solid rgba(200,40,40,0.45)")
++                    .children(&mut [
++                        html!("strong", { .text("Repository warnings") }),
++                        html!("ul", {
++                            .style("margin", "0.25rem 0 0 0")
++                            .style("font-size", "0.8rem")
++                            .children_signal_vec(this.failures.signal_vec_cloned().map(|failure| html!("li", {
++                                .text(&failure)
++                            })))
++                        })
++                    ])
++                }))
++            })))
 +        })
 +    }
 +
@@ -585,7 +897,7 @@ index 0000000..8124de0
 +                        html!("p", {
 +                            .style("margin", "0.5rem")
 +                            .style("opacity", "0.85")
-+                            .text("Sources add manga catalogs to Yashi. Install or update them here; they load instantly.")
++                            .text("Sources add manga catalogs to Yashi. Install, update, disable or remove them here.")
 +                        }),
 +                        html!("div", {
 +                            .style("margin", "0.5rem")
@@ -593,16 +905,59 @@ index 0000000..8124de0
 +                            .style("opacity", "0.9")
 +                            .text_signal(this.status.signal_cloned())
 +                        }),
++                        html!("div", {
++                            .style("display", "flex")
++                            .style("justify-content", "center")
++                            .visible_signal(map_ref! {
++                                let loading = this.loading.signal(),
++                                let busy = this.busy.signal() => *loading || *busy
++                            })
++                            .child(Spinner::render(Spinner::new()))
++                        }),
 +                        Self::render_installed(this.clone()),
 +                        Self::render_catalog(this.clone()),
++                        Self::render_repositories(this.clone()),
++                        Self::render_failures(this.clone()),
 +                        html!("div", {
 +                            .class("bottombar-spacing")
-+                        })
++                        }),
++                        if !this.has_bridge {
++                            html!("p", {
++                                .style("margin", "0 0.5rem 1rem 0.5rem")
++                                .style("font-size", "0.8rem")
++                                .style("opacity", "0.7")
++                                .text("Source management is available in the Yashi app.")
++                            })
++                        } else {
++                            html!("div", {})
++                        }
 +                    ])
 +                })
 +            ])
 +        })
 +    }
++}
++
++fn format_size(bytes: i64) -> String {
++    if bytes <= 0 {
++        String::new()
++    } else if bytes >= 1_048_576 {
++        format!("{:.1} MB", bytes as f64 / 1_048_576.0)
++    } else {
++        format!("{} KB", (bytes / 1024).max(1))
++    }
++}
++
++async fn fetch_catalog() -> Result<Vec<CatalogEntry>, Box<dyn std::error::Error>> {
++    #[derive(Deserialize)]
++    struct CatalogDocument {
++        #[serde(default)]
++        extensions: Vec<CatalogEntry>,
++    }
++    let response = reqwest::get(CATALOG_URL).await?;
++    let text = response.text().await?;
++    let document: CatalogDocument = serde_json::from_str(&text)?;
++    Ok(document.extensions)
 +}
 +
 +fn android_bridge() -> Option<JsValue> {
@@ -611,18 +966,28 @@ index 0000000..8124de0
 +        .filter(|value| !value.is_undefined() && !value.is_null())
 +}
 +
-+fn call_bridge(bridge: &JsValue, method: &str, args: &js_sys::Array) -> Option<JsValue> {
++fn call_method(bridge: &JsValue, method: &str, args: &js_sys::Array) -> Option<JsValue> {
 +    let function = js_sys::Reflect::get(bridge, &JsValue::from_str(method))
 +        .ok()?
 +        .dyn_into::<js_sys::Function>()
 +        .ok()?;
 +    function.apply(bridge, args).ok()
 +}
++
++fn read_bridge_state() -> Option<BridgeState> {
++    let bridge = android_bridge()?;
++    let value = call_method(&bridge, "extensionsState", &js_sys::Array::new())?;
++    let text = value.as_string()?;
++    if text.is_empty() {
++        return None;
++    }
++    serde_json::from_str(&text).ok()
++}
 diff --git a/crates/tanoshi-web/static/css/styles.scss b/crates/tanoshi-web/static/css/styles.scss
-index 41db055..be0f0df 100644
+index 41db055..6576f8d 100644
 --- a/crates/tanoshi-web/static/css/styles.scss
 +++ b/crates/tanoshi-web/static/css/styles.scss
-@@ -2459,3 +2459,33 @@ body:has(#this) {
+@@ -2459,3 +2459,40 @@ body:has(#this) {
          row-gap: 1rem !important;
      }
  }
@@ -645,10 +1010,17 @@ index 41db055..be0f0df 100644
 +            height: 1.3rem;
 +        }
 +
++        flex: 1 1 0;
++        min-width: 0;
++        overflow: hidden;
++
 +        span {
-+            font-size: 0.6rem;
++            font-size: 0.58rem;
 +            line-height: 1.1;
 +            white-space: nowrap;
++            max-width: 100%;
++            overflow: hidden;
++            text-overflow: ellipsis;
 +        }
 +    }
 +

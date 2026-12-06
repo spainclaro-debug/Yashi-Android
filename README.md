@@ -41,16 +41,20 @@ extension catalog.
 
 ## Sources
 
-The **Sources** tab (bottom navigation) shows:
+The **Sources** tab (bottom navigation) mirrors the Yakushi Server app's
+Sources screen, with the frontend's UI:
 
-- **Installed** sources with their version;
-- **Available sources** from the
-  [tanoshi-extension](https://github.com/spainclaro-debug/tanoshi-extension)
-  catalog, searchable, with an **Install** button.
+- **Installed** sources with Bundled/User/Disabled/Update badges and
+  **Update**, **Enable/Disable** and **Remove** actions;
+- **Available sources** from the [tanoshi-extension](https://github.com/spainclaro-debug/tanoshi-extension)
+  catalog, searchable, with one-tap **Install/Update**;
+- **Repositories**: the built-in catalog plus custom catalog/GitHub repository
+  links, with removal;
+- repository warnings and action status.
 
-Installing downloads the plugin for arm64 Android, stores it under
+Installing or updating downloads the plugin for arm64 Android, stores it under
 `files/tanoshi/plugins`, and the app calls the server's
-`/api/extensions/reload` endpoint so the source is usable immediately.
+`/api/extensions/reload` endpoint so the change applies immediately.
 
 ## Build
 
