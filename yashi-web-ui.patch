@@ -618,6 +618,44 @@ index 0000000..8124de0
 +        .ok()?;
 +    function.apply(bridge, args).ok()
 +}
+diff --git a/crates/tanoshi-web/static/css/styles.scss b/crates/tanoshi-web/static/css/styles.scss
+index 41db055..be0f0df 100644
+--- a/crates/tanoshi-web/static/css/styles.scss
++++ b/crates/tanoshi-web/static/css/styles.scss
+@@ -2459,3 +2459,33 @@ body:has(#this) {
+         row-gap: 1rem !important;
+     }
+ }
++
++/* Yashi: six navigation items (Sources added) need a taller bar and tighter
++   labels so nothing is clipped on a phone-width screen. */
++.bottombar {
++    height: 3.3rem;
++    padding-top: 0.35rem;
++    padding-bottom: calc(env(safe-area-inset-bottom) + 0.3rem);
++
++    a,
++    button {
++        padding-left: 0.1rem;
++        padding-right: 0.1rem;
++        justify-content: center;
++
++        svg {
++            width: 1.3rem;
++            height: 1.3rem;
++        }
++
++        span {
++            font-size: 0.6rem;
++            line-height: 1.1;
++            white-space: nowrap;
++        }
++    }
++
++    &-spacing {
++        height: 4.1rem;
++    }
++}
 diff --git a/crates/tanoshi-web/static/manifest.webmanifest b/crates/tanoshi-web/static/manifest.webmanifest
 index 85e672d..a6a6f12 100644
 --- a/crates/tanoshi-web/static/manifest.webmanifest
