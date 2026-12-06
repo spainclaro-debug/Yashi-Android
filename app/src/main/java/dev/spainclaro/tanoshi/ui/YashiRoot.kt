@@ -381,27 +381,23 @@ private val GLOBAL_FIX_JS = """
   ].join(String.fromCharCode(10));
   (document.head || document.documentElement).appendChild(style);
 
-  // Android WebView can report a layout viewport that does not match what is
-  // actually on screen, so vh-based sizes collapse the dialogs to a single
-  // row. Size/center them in pixels from visualViewport instead.
   function metrics() {
     var vv = window.visualViewport;
     var lw = window.innerWidth || document.documentElement.clientWidth || 360;
     var lh = window.innerHeight || document.documentElement.clientHeight || 640;
     if (vv && vv.width > 0 && vv.height > 0) {
-      return { x: vv.offsetLeft || 0, y: vv.offsetTop || 0, w: vv.width, h: vv.height, scale: vv.scale || 1, lw: lw, lh: lh };
+      return { x: vv.offsetLeft || 0, y: vv.offsetTop || 0, w: vv.width, h: vv.height };
     }
-    return { x: 0, y: 0, w: lw, h: lh, scale: 1, lw: lw, lh: lh };
+    return { x: 0, y: 0, w: lw, h: lh };
   }
 
   function setPx(el, prop, value) {
     try { el.style.setProperty(prop, value, 'important'); } catch (e) {}
   }
 
-  function fitReaderSettings(m) {
-    var v = metrics();
+  function fitReaderSettings(m, v) {
     var width = Math.min(Math.floor(v.w * 0.94), 512);
-    var height = Math.max(240, Math.floor(v.h * 0.88));
+    var maxHeight = Math.max(240, Math.floor(v.h * 0.88));
     setPx(m, 'position', 'fixed');
     setPx(m, 'left', Math.floor(v.x + v.w / 2) + 'px');
     setPx(m, 'top', Math.floor(v.y + v.h / 2) + 'px');
@@ -410,8 +406,10 @@ private val GLOBAL_FIX_JS = """
     setPx(m, 'transform', 'translate(-50%, -50%)');
     setPx(m, 'width', width + 'px');
     setPx(m, 'max-width', width + 'px');
-    setPx(m, 'height', height + 'px');
-    setPx(m, 'max-height', height + 'px');
+    // Content-sized: no fixed height, so there is no empty filler area below
+    // the last settings row; very tall content is capped and scrolls.
+    setPx(m, 'height', 'auto');
+    setPx(m, 'max-height', maxHeight + 'px');
     setPx(m, 'margin', '0');
     setPx(m, 'border-radius', '0.75rem');
     setPx(m, 'overflow-y', 'auto');
@@ -429,8 +427,7 @@ private val GLOBAL_FIX_JS = """
     return list;
   }
 
-  function fitMigrate(mm) {
-    var v = metrics();
+  function fitMigrate(mm, v) {
     setPx(mm, 'left', v.x + 'px');
     setPx(mm, 'top', v.y + 'px');
     setPx(mm, 'right', 'auto');
@@ -494,17 +491,53 @@ private val GLOBAL_FIX_JS = """
     }, 1500);
   }
 
-  function fit() {
+  // Only write styles when a dialog first appears or the viewport changes;
+  // continuously rewriting them makes the blurred glass layers flicker on some
+  // WebViews.
+  var lastReader = null;
+  var lastMigrate = null;
+  var lastKey = '';
+
+  function tick() {
+    var v = metrics();
+    var key = Math.round(v.w) + 'x' + Math.round(v.h) + 'x' + Math.round(v.x) + 'x' + Math.round(v.y);
+
     var m = document.querySelector('.reader-settings.modal');
-    if (m && getComputedStyle(m).display !== 'none') { fitReaderSettings(m); diag('reader'); }
+    var readerVisible = !!(m && getComputedStyle(m).display !== 'none');
+    if (readerVisible) {
+      if (m !== lastReader || key !== lastKey) {
+        fitReaderSettings(m, v);
+        lastReader = m;
+      }
+      diag('reader');
+    } else {
+      lastReader = null;
+    }
+
     var mm = document.querySelector('.migrate-modal');
-    if (mm) { fitMigrate(mm); diag('migrate'); }
+    if (mm) {
+      if (mm !== lastMigrate || key !== lastKey) {
+        fitMigrate(mm, v);
+        lastMigrate = mm;
+      }
+      diag('migrate');
+    } else {
+      lastMigrate = null;
+    }
+
+    lastKey = key;
   }
 
-  fit();
-  setInterval(fit, 400);
-  document.addEventListener('DOMContentLoaded', fit);
-  window.addEventListener('resize', fit);
+  tick();
+  setInterval(tick, 400);
+  window.addEventListener('resize', function() {
+    lastKey = '';
+    tick();
+  });
+  window.addEventListener('orientationchange', function() {
+    lastKey = '';
+    tick();
+  });
 })();
 """.trimIndent()
 
@@ -739,14 +772,8 @@ private val MIGRATION_FIX_JS = """
     var box = modal.firstElementChild;
     if (!box) return;
 
-    // Match the server frontend's dialog proportions instead of the narrow
-    // min/max width column the manga page uses.
-    box.style.width = 'min(92vw, 28rem)';
-    box.style.maxWidth = '92vw';
-    box.style.minWidth = '0';
-    box.style.borderRadius = '0.75rem';
-    box.style.maxHeight = '80vh';
-    box.style.overflow = 'hidden';
+    // Dialog sizing/centering is handled once by GLOBAL_FIX_JS. Rewriting
+    // styles on every tick made the blurred glass layers flicker on WebView.
 
     if (modal !== activeModal) {
       activeModal = modal;

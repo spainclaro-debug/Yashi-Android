@@ -3,6 +3,19 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.10-alpha
+
+### Fixed
+
+- **Migrate dialog no longer flickers.** The WebView compatibility script was
+  rewriting the dialog's styles every 400-700ms; on the phone this made the
+  blurred glass layers repaint so the source list appeared and vanished in a
+  loop. Sizing is now applied only when a dialog opens or the viewport
+  changes, and the list stays stable.
+- **Reader settings is content-sized again.** It shows all settings rows with
+  no fixed-height panel and no empty space below the last row; it only scrolls
+  when the content is taller than 88% of the visible screen.
+
 ## 0.1.9-alpha
 
 ### Fixed
