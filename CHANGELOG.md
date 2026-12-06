@@ -3,6 +3,23 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.14-alpha
+
+### Fixed
+
+- **Change Library category picker is usable again.** The shared modal now
+  gets the same pixel-based, content-sized layout as the other dialogs, so the
+  "Select Categories" list and the OK button are fully visible on both phone
+  and tablet instead of being clipped to a thin strip.
+- **Fit works in Continuous reader mode.** All/Width/Height now size the
+  continuous page images in pixels (width capped at 768px like the browser
+  frontend). Fit Height no longer uses 100vh, which made the continuous reader
+  scroll erratically and leave blank pages; Width and All now visibly differ
+  for tall images instead of doing nothing.
+- **Toggled options are highlighted.** Active buttons in the reader settings
+  and in settings toggles now use the accent/primary color with white text, so
+  the selected option is easy to spot.
+
 ## 0.1.13-alpha
 
 ### Fixed

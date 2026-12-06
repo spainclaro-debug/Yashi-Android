@@ -404,6 +404,10 @@ private val GLOBAL_FIX_JS = """
     '.reader-settings.modal { z-index: 300 !important; }',
     '.migrate-modal { z-index: 500 !important; }',
     'div[style*="z-index: 120"] { z-index: 500 !important; }',
+    // Accent colour for toggled options so the active choice is obvious.
+    '.reader-settings button.active { background-color: var(--primary-color) !important; color: #fff !important; border-radius: 0.35rem !important; }',
+    '.content button.active { background-color: var(--primary-color) !important; color: #fff !important; }',
+    '.theme-preset-row.active { border-color: var(--primary-color) !important; }',
     // Tablet/desktop: the bottom bar becomes a left navigation rail. Keep the
     // tab buttons compact at the top and pin Settings to the bottom instead of
     // stretching all six buttons over the full height.
@@ -524,7 +528,6 @@ private val GLOBAL_FIX_JS = """
   // Only write styles when a dialog first appears or the viewport changes;
   // continuously rewriting them makes the blurred glass layers flicker on some
   // WebViews.
-  var lastReader = null;
   var lastMigrate = null;
   var lastKey = '';
 
@@ -550,16 +553,22 @@ private val GLOBAL_FIX_JS = """
     var v = metrics();
     var key = Math.round(v.w) + 'x' + Math.round(v.h) + 'x' + Math.round(v.x) + 'x' + Math.round(v.y);
 
-    var m = document.querySelector('.reader-settings.modal');
-    var readerVisible = !!(m && getComputedStyle(m).display !== 'none');
-    if (readerVisible) {
-      if (m !== lastReader || key !== lastKey) {
+    // Several modals share the reader-settings/modal classes (reader settings,
+    // Change Library category picker, tracker picker). The first one in the
+    // DOM may be hidden while a later one is visible, so size all visible ones
+    // and only write styles when the element or viewport changed.
+    var modals = document.querySelectorAll('.reader-settings.modal');
+    var readerVisible = false;
+    Array.prototype.forEach.call(modals, function(m) {
+      if (getComputedStyle(m).display === 'none') return;
+      readerVisible = true;
+      if (m.dataset.yashiFitKey !== key) {
         fitReaderSettings(m, v);
-        lastReader = m;
+        m.dataset.yashiFitKey = key;
       }
+    });
+    if (readerVisible) {
       diag('reader');
-    } else {
-      lastReader = null;
     }
 
     var mm = document.querySelector('.migrate-modal');
@@ -601,17 +610,15 @@ private val READER_FIX_JS = """
   (document.head || document.documentElement).appendChild(style);
   var lastCss = '';
 
-  function pagedActive() {
-    // The safest mode detection is the rendered reader itself: the paged
-    // reader has the fixed #next/#prev navigation, continuous has the
-    // chapter-end sentinel and no fixed navigation overlay.
-    if (location.pathname.indexOf('/chapter') !== 0) return false;
-    return !!document.getElementById('next') && !document.getElementById('chapter-end-sentinel');
+  function readerMode() {
+    if (location.pathname.indexOf('/chapter') !== 0) return 'none';
+    var pageList = document.getElementById('page-list');
+    if (!pageList) return 'none';
+    var paged = !!document.getElementById('next') && !document.getElementById('chapter-end-sentinel');
+    return paged ? 'paged' : 'continuous';
   }
 
   function activeFit() {
-    // Reader settings buttons: Height / Width / All. The active one carries
-    // the .active class from the frontend's signal.
     var buttons = document.querySelectorAll('.reader-settings button');
     for (var i = 0; i < buttons.length; i++) {
       var label = (buttons[i].textContent || '').trim();
@@ -622,7 +629,7 @@ private val READER_FIX_JS = """
     return 'all';
   }
 
-  function fitImageRule(fit, h, double) {
+  function pagedImageRule(fit, h, double) {
     var common = ' object-fit: contain !important; pointer-events: none !important;';
     if (double) {
       if (fit === 'height') {
@@ -642,10 +649,24 @@ private val READER_FIX_JS = """
     return '#page-list > img { width: auto !important; height: auto !important; max-width: 100vw !important; max-height: ' + h + 'px !important; margin: auto !important;' + common + ' }';
   }
 
+  function continuousImageRule(fit, h, cap) {
+    // The continuous reader is designed for the browser, where it caps page
+    // width at 768px. Keep that cap but express the sizes in pixels: WebView
+    // does not always agree with vh units, and Fit=Height with 100vh images
+    // made the continuous reader jump/blank.
+    if (fit === 'height') {
+      return '#page-list img { height: ' + h + 'px !important; width: auto !important; max-height: ' + h + 'px !important; max-width: ' + cap + 'px !important; object-fit: contain !important; }';
+    }
+    if (fit === 'width') {
+      return '#page-list img { width: ' + cap + 'px !important; height: auto !important; max-height: none !important; max-width: ' + cap + 'px !important; object-fit: initial !important; }';
+    }
+    return '#page-list img { width: auto !important; height: auto !important; max-width: ' + cap + 'px !important; max-height: ' + h + 'px !important; object-fit: contain !important; }';
+  }
+
   window.__yashiApplyReaderFix = function() {
-    var paged = pagedActive();
-    window.__yashiPaged = paged;
-    if (!paged) {
+    var mode = readerMode();
+    window.__yashiPaged = mode === 'paged';
+    if (mode === 'none') {
       if (lastCss !== '') {
         style.textContent = '';
         lastCss = '';
@@ -654,17 +675,23 @@ private val READER_FIX_JS = """
     }
     var h = window.innerHeight || document.documentElement.clientHeight || 0;
     if (!h) return;
-    var pageList = document.getElementById('page-list');
-    var double = !!pageList && getComputedStyle(pageList).justifyContent === 'center';
+    var vw = window.innerWidth || document.documentElement.clientWidth || 0;
     var fit = activeFit();
-    var rules = [
-      '#page-list { width: 100vw !important; height: ' + h + 'px !important; overflow-x: hidden !important; overflow-y: ' + (fit === 'width' ? 'auto' : 'hidden') + ' !important; display: flex !important; }',
-      fitImageRule(fit, h, double),
-      '#next, #prev, #hide-bar { pointer-events: auto !important; touch-action: manipulation !important; }',
-      '.reader-settings.modal { z-index: 300 !important; }',
-      '.topbar { z-index: 220 !important; }',
-      '.bottombar { z-index: 210 !important; }'
-    ];
+    var rules = [];
+    if (mode === 'paged') {
+      var pageList = document.getElementById('page-list');
+      var double = !!pageList && getComputedStyle(pageList).justifyContent === 'center';
+      rules.push('#page-list { width: 100vw !important; height: ' + h + 'px !important; overflow-x: hidden !important; overflow-y: ' + (fit === 'width' ? 'auto' : 'hidden') + ' !important; display: flex !important; }');
+      rules.push(pagedImageRule(fit, h, double));
+      rules.push('#next, #prev, #hide-bar { pointer-events: auto !important; touch-action: manipulation !important; }');
+    } else {
+      var cap = Math.min(Math.round(vw), 768);
+      rules.push(continuousImageRule(fit, h, cap));
+      rules.push('#page-list img { margin-left: auto !important; margin-right: auto !important; }');
+    }
+    rules.push('.reader-settings.modal { z-index: 300 !important; }');
+    rules.push('.topbar { z-index: 220 !important; }');
+    rules.push('.bottombar { z-index: 210 !important; }');
     var css = rules.join(String.fromCharCode(10));
     if (css !== lastCss) {
       style.textContent = css;
