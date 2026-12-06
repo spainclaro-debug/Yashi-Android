@@ -1,7 +1,35 @@
 # Changelog — Yashi
 
 Yashi has its own version line. This repository starts at the first early
-build, published as pre-releases tagged `alpha-*`.
+build, published as pre-releases tagged `alpha-*`; the line moves to `beta-*` with 0.2.0.
+
+## 0.2.0-beta
+
+First **beta** of Yashi, the standalone Android manga reader (engine + web UI
+in one app, no separate server or login required).
+
+### Highlights
+
+- Works out of the box on a fresh device: no other app needs to be installed.
+  Offline chapters are kept in app-private storage unless All files access is
+  granted, and the bundled engine no longer fails to start on first launch.
+- Reader fixes: paged reader page turning and Fit (Height/Width/All) work;
+  continuous mode Fit is applied in pixels (no more jumpy scrolling/blank
+  pages); reader settings opens as a centered, content-sized dialog.
+- Faster daily use: alphabetical source list in the Migrate dialog, a visible
+  Change Library category picker, a compact tablet navigation rail with
+  Settings pinned at the bottom, and accent-colored toggles so active options
+  are obvious.
+- New daily automatic backup of library/history/settings to Downloads
+  (`yashi-auto-backup-<date>.json`), restorable from Settings -> Backup and
+  Restore.
+- Account/profile and user-management settings are hidden (single-device app).
+
+### Notes
+
+- arm64-v8a only, Android 8.0+. Sideload (`yashi-standalone-release-<date>.apk`),
+  package `com.yakushiandroid.android`.
+- Built from the Yakushi 0.16.16 server/web UI plus the Yashi web changes.
 
 ## 0.1.14-alpha
 

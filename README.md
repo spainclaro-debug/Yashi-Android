@@ -1,4 +1,4 @@
-# Yashi — standalone manga reader for Android (early alpha)
+# Yashi — standalone manga reader for Android (0.2 beta)
 
 **Yashi** is a standalone Android app that merges the manga **server** and the
 **web frontend** into a single app. There is no separate server to run and no
@@ -10,7 +10,7 @@ server and web UI (itself a fork of [Tanoshi](https://github.com/luigi311/tanosh
 so it reads the same libraries, history and sources, and uses the same prebuilt
 extension catalog.
 
-> **Alpha:** this is an early build. Expect rough edges. arm64-v8a only,
+> **Beta:** 0.2.0-beta. Expect rough edges. Expect rough edges. arm64-v8a only,
 > Android 8.0+ (minSdk 26). Sideload only — there is no Play Store build.
 
 ## What it does

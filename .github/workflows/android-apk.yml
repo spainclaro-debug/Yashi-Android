@@ -9,6 +9,7 @@ on:
       - "**"
     tags:
       - "alpha-*"
+      - "beta-*"
   pull_request:
     paths:
       - "app/**"
@@ -53,11 +54,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NAME="0.1.14-alpha"
-          CODE="114"
-          if [[ "$GITHUB_REF" == refs/tags/alpha-* ]]; then
-            VERSION="${GITHUB_REF_NAME#alpha-}"
-            NAME="${VERSION}-alpha"
+          NAME="0.2.0-beta"
+          CODE="200"
+          if [[ "$GITHUB_REF" == refs/tags/alpha-* || "$GITHUB_REF" == refs/tags/beta-* ]]; then
+            if [[ "$GITHUB_REF" == refs/tags/beta-* ]]; then
+              PREFIX="beta"
+            else
+              PREFIX="alpha"
+            fi
+            VERSION="${GITHUB_REF_NAME#${PREFIX}-}"
+            NAME="${VERSION}-${PREFIX}"
             IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
             CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           fi
@@ -82,12 +88,12 @@ jobs:
           retention-days: 30
 
       - name: Publish alpha release
-        if: startsWith(github.ref, 'refs/tags/alpha-')
+        if: startsWith(github.ref, 'refs/tags/alpha-') || startsWith(github.ref, 'refs/tags/beta-')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          NOTES="Early alpha build of **Yashi** - a standalone Android app that merges the manga server and the web frontend into one app. No separate server, no accounts/login: the app starts the bundled server on loopback and opens the reader/frontend directly. Sources (extensions) are managed from the new **Sources** tab in the frontend, using the same prebuilt extension catalog as the Yakushi server. Notes: this is an alpha, expect rough edges; arm64-v8a only; the app is built from the Yakushi 0.16.16 server/web UI and the Yashi standalone shell. Install: sideload yashi-standalone-release-<date>.apk. Package: com.yakushiandroid.android (installs alongside the Yakushi server)."
+          NOTES="**Yashi 0.2.0-beta** - a standalone Android manga reader that bundles the manga engine and web frontend in one app. No separate server and no accounts: the app starts its bundled engine on loopback and opens the reader directly. Sources (extensions) are managed from the **Sources** tab, using the same prebuilt extension catalog as the Yakushi server.\n\nWhat is new in 0.2.0-beta: works on fresh devices with no other app installed; paged and continuous readers fixed (Fit modes now work, page turning fixed); centered reader-settings and migration dialogs; alphabetical migration sources; Change Library category picker visible; tablet navigation rail compact with Settings at the bottom; accent-colored toggled options; user-profile settings removed; daily automatic backups to Downloads.\n\nNotes: arm64-v8a only, Android 8.0+; sideload only. Install `yashi-standalone-release-<date>.apk`. Package: `com.yakushiandroid.android` (installs alongside the Yakushi server)."
           gh release create "$TAG" \
             app/build/outputs/apk/debug/yashi-standalone-release-*.apk \
             --repo "$GITHUB_REPOSITORY" \
