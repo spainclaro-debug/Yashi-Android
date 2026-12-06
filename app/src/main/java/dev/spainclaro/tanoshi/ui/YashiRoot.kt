@@ -118,7 +118,7 @@ fun YashiRoot() {
                     append("\n\nPort: ")
                     append(snapshot.port)
                     val pageSizeKb = runCatching {
-                        Os.sysconf(OsConstants.SC_PAGE_SIZE) / 1024
+                        Os.sysconf(OsConstants._SC_PAGE_SIZE) / 1024
                     }.getOrDefault(0L)
                     append("\nDevice: Android ")
                     append(Build.VERSION.RELEASE)
