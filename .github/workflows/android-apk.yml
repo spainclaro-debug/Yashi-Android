@@ -53,8 +53,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NAME="0.1.4-alpha"
-          CODE="104"
+          NAME="0.1.5-alpha"
+          CODE="105"
           if [[ "$GITHUB_REF" == refs/tags/alpha-* ]]; then
             VERSION="${GITHUB_REF_NAME#alpha-}"
             NAME="${VERSION}-alpha"

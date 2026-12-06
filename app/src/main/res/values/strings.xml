@@ -2,13 +2,13 @@
 <resources>
     <string name="app_name">Yashi</string>
     <string name="notification_channel_name">Yashi</string>
-    <string name="notification_channel_description">Keeps the local Yashi manga server running.</string>
+    <string name="notification_channel_description">Keeps Yashi running on this device.</string>
     <string name="notification_title">Yashi</string>
-    <string name="notification_starting">Starting server…</string>
-    <string name="notification_running">Running on port %1$d</string>
-    <string name="notification_stopping">Stopping server…</string>
-    <string name="notification_stopped">Server stopped</string>
-    <string name="notification_action_stop">Stop server</string>
+    <string name="notification_starting">Starting Yashi…</string>
+    <string name="notification_running">Reading locally</string>
+    <string name="notification_stopping">Closing Yashi…</string>
+    <string name="notification_stopped">Yashi stopped</string>
+    <string name="notification_action_stop">Close</string>
     <string name="notification_action_open">Open</string>
 
     <!-- Bottom navigation -->

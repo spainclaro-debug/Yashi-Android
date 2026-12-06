@@ -19,6 +19,7 @@ The APK ships prebuilt arm64 native binaries in
 - branding is Yashi (title/manifest).
 
 The web UI is a Rust/wasm app built with `trunk` (wasm-bindgen 0.2.129,
-dart-sass 1.106.1, wasm-opt 133). The server is cross-compiled with NDK r26d
-and Rust 1.99.1. The web dist is embedded into the server binary, so the APK
+dart-sass 1.106.1, wasm-opt 133). The server is cross-compiled with NDK r26d and Rust 1.99.1, linked with
+`-Wl,-z,max-page-size=16384` so all native libraries run on 16 KB page-size
+devices (Android 15+ tablets/phones). The web dist is embedded into the server binary, so the APK
 only needs the resulting `libtanoshi.so`.

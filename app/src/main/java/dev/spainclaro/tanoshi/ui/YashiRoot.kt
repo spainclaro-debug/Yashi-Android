@@ -6,6 +6,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
+import android.system.Os
+import android.system.OsConstants
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -111,10 +114,24 @@ fun YashiRoot() {
             snapshot.state == RunState.ERROR -> StartupMessage(
                 title = "Yashi could not start the reader",
                 body = buildString {
-                    append(snapshot.lastError ?: "The local server reported an error.")
+                    append(snapshot.lastError ?: "The local engine reported an error.")
                     append("\n\nPort: ")
                     append(snapshot.port)
-                    append(". Yashi retries automatically on another port; if this persists, tap Retry or reinstall the app.")
+                    val pageSizeKb = runCatching {
+                        Os.sysconf(OsConstants.SC_PAGE_SIZE) / 1024
+                    }.getOrDefault(0L)
+                    append("\nDevice: Android ")
+                    append(Build.VERSION.RELEASE)
+                    append(" (SDK ")
+                    append(Build.VERSION.SDK_INT)
+                    append("), ")
+                    append(Build.SUPPORTED_ABIS.joinToString("/"))
+                    if (pageSizeKb > 0) {
+                        append(", page size ")
+                        append(pageSizeKb)
+                        append(" KB")
+                    }
+                    append("\nYashi retries on another port automatically; tap Retry to try again.")
                 },
                 actionLabel = if (retrying) "Retrying…" else "Retry",
                 onAction = {

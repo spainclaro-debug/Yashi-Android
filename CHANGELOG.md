@@ -3,6 +3,26 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.5-alpha
+
+### Fixed
+
+- **Launching on newer devices (16 KB memory page sizes):** the bundled
+  `libtanoshi.so` was linked with 4 KB segment alignment while Android 15+
+  devices with 16 KB pages require 16 KB aligned segments, so the local engine
+  could not start ("could not start the reader"). The binary is now built with
+  `-Wl,-z,max-page-size=16384` (all LOAD segments 0x4000), matching
+  `libarchive.so` and the source plugins.
+- The startup error screen now also shows the Android version, ABI and memory
+  page size to make device-specific failures diagnosable.
+
+### Changed
+
+- Yashi no longer presents itself as a server: the persistent notification now
+  reads "Starting Yashi…" / "Reading locally" / "Closing Yashi…" with a
+  "Close" action instead of "Starting server…" / "Running on port …".
+  The engine remains loopback-only and is never reachable from other devices.
+
 ## 0.1.4-alpha
 
 ### Added
