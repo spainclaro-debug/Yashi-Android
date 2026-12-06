@@ -1,0 +1,76 @@
+name: Yashi APK
+
+# Builds the standalone Yashi APK (server + frontend merged) and, for `alpha-*`
+# tags, publishes it as a pre-release.
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "alpha-*"
+  pull_request:
+    paths:
+      - "app/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Yashi APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Build debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: yashi-standalone-apk
+          path: app/build/outputs/apk/debug/yashi-standalone-release-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish alpha release
+        if: startsWith(github.ref, 'refs/tags/alpha-')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          NOTES="Early alpha build of **Yashi** - a standalone Android app that merges the manga server and the web frontend into one app. No separate server, no accounts/login: the app starts the bundled server on loopback and opens the reader/frontend directly. Sources (extensions) are managed from the new **Sources** tab in the frontend, using the same prebuilt extension catalog as the Yakushi server. Notes: this is an alpha, expect rough edges; arm64-v8a only; the app is built from the Yakushi 0.16.16 server/web UI and the Yashi standalone shell. Install: sideload yashi-standalone-release-<date>.apk."
+          gh release create "$TAG" \
+            app/build/outputs/apk/debug/yashi-standalone-release-*.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Yashi $TAG (early build)" \
+            --prerelease \
+            --notes "$NOTES"

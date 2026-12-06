@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Yashi</string>
+    <string name="notification_channel_name">Yashi</string>
+    <string name="notification_channel_description">Keeps the local Yashi manga server running.</string>
+    <string name="notification_title">Yashi</string>
+    <string name="notification_starting">Starting server…</string>
+    <string name="notification_running">Running on port %1$d</string>
+    <string name="notification_stopping">Stopping server…</string>
+    <string name="notification_stopped">Server stopped</string>
+    <string name="notification_action_stop">Stop server</string>
+    <string name="notification_action_open">Open</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_server">Server</string>
+    <string name="nav_logs">Logs</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Server dashboard -->
+    <string name="server_title">Yashi</string>
+    <string name="server_subtitle">Local manga server</string>
+    <string name="server_start">Start server</string>
+    <string name="server_stop">Stop server</string>
+    <string name="server_starting">Starting…</string>
+    <string name="server_stopping">Stopping…</string>
+    <string name="server_open_in_browser">Open in browser</string>
+    <string name="server_open_in_app">Open in app</string>
+    <string name="server_yashi_missing_title">Install Yashi?</string>
+    <string name="server_yashi_missing_body">Yashi, the companion client, is not installed. Download the latest Yashi alpha APK from this repository and install it?</string>
+    <string name="server_yashi_download">Download Yashi</string>
+    <string name="server_yashi_downloading">Downloading Yashi…</string>
+    <string name="server_yashi_download_failed">Could not download Yashi: %1$s</string>
+    <string name="server_yashi_install_permission">Allow installing unknown apps for Yashi, then tap Open in app again.</string>
+    <string name="server_yashi_install_started">Yashi downloaded. Confirm the system install prompt.</string>
+    <string name="server_yashi_install_failed">Could not install Yashi: %1$s</string>
+    <string name="server_url_label">Server URL</string>
+    <string name="server_copy_url">Copy URL</string>
+    <string name="server_url_copied">Server URL copied to the clipboard</string>
+    <string name="server_no_browser">No app on this device can open the server URL</string>
+    <string name="server_error_title">Server error</string>
+    <string name="server_error_unknown">The server stopped unexpectedly. Check the logs for the exact error.</string>
+    <string name="server_view_logs">View logs</string>
+    <string name="server_hint_stopped">Start the server, then open the web UI to set up sources and download manga.</string>
+    <string name="server_start_failed">Could not start the server: %1$s</string>
+    <string name="server_stop_failed">Could not stop the server: %1$s</string>
+    <string name="server_lan_title">Exposed on the local network</string>
+    <string name="server_lan_body">The server is bound to 0.0.0.0 and speaks plain HTTP. Anyone on your Wi-Fi network can reach it. Turn off Expose on LAN in Settings when you do not need it.</string>
+    <string name="server_lan_url">From another device: %1$s</string>
+
+    <!-- Server status card -->
+    <string name="status_stopped">Stopped</string>
+    <string name="status_starting">Starting…</string>
+    <string name="status_running">Running</string>
+    <string name="status_stopping">Stopping…</string>
+    <string name="status_error">Error</string>
+    <string name="status_pid">PID</string>
+    <string name="status_port">Port</string>
+    <string name="status_bind">Bind address</string>
+    <string name="status_uptime">Uptime</string>
+    <string name="status_value_none">—</string>
+
+    <!-- Logs screen -->
+    <string name="logs_title">Logs</string>
+    <string name="logs_follow">Follow output</string>
+    <string name="logs_clear">Clear</string>
+    <string name="logs_copy_all">Copy all</string>
+    <string name="logs_empty">No output yet. Start the server and its log will appear here.</string>
+    <string name="logs_cleared">Logs cleared</string>
+    <plurals name="logs_line_count">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+    <plurals name="logs_copied">
+        <item quantity="one">Copied %1$d line to the clipboard</item>
+        <item quantity="other">Copied %1$d lines to the clipboard</item>
+    </plurals>
+
+    <!-- Settings screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_server">Server</string>
+    <string name="settings_section_network">Network</string>
+    <string name="settings_section_config">Configuration</string>
+    <string name="settings_section_permissions">Permissions</string>
+    <string name="settings_section_storage">Storage</string>
+    <string name="settings_port_label">Port</string>
+    <string name="settings_port_support">Between 1024 and 65535. The default is 8080.</string>
+    <string name="settings_port_invalid">Enter a port between 1024 and 65535</string>
+    <string name="settings_port_save">Save port</string>
+    <string name="settings_port_saved">Port saved. Restart the server to apply it.</string>
+    <string name="settings_port_save_failed">Could not save the port: %1$s</string>
+    <string name="settings_expose_lan">Expose on LAN</string>
+    <string name="settings_expose_lan_support">Bind to 0.0.0.0 so other devices on your Wi-Fi can connect.</string>
+    <string name="settings_expose_lan_warning">The Yashi web UI uses plain HTTP with no extra encryption. Only enable this on a network you trust.</string>
+    <string name="settings_lan_saved">Saved. Restart the server to apply the new bind address.</string>
+    <string name="settings_lan_saved_idle">Saved. The new bind address is used the next time the server starts.</string>
+    <string name="settings_config_edit">View or edit config.yml</string>
+    <string name="settings_config_support">Changes are written to config.yml. Restart the server to apply them.</string>
+    <string name="settings_config_title">config.yml</string>
+    <string name="settings_config_loading">Loading config.yml…</string>
+    <string name="settings_config_missing">config.yml does not exist yet. Start the server once to generate it.</string>
+    <string name="settings_config_save">Save</string>
+    <string name="settings_config_cancel">Cancel</string>
+    <string name="settings_config_saved">config.yml saved. Restart the server to apply the changes.</string>
+    <string name="settings_config_invalid">Could not save config.yml: %1$s</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_support">A persistent notification keeps the server alive in the background.</string>
+    <string name="settings_notifications_granted">Allowed</string>
+    <string name="settings_notifications_denied">Not allowed. The server notification cannot be shown until this is enabled.</string>
+    <string name="settings_notifications_not_needed">This Android version does not need a notification permission.</string>
+    <string name="settings_notifications_request">Allow notifications</string>
+    <string name="settings_notifications_open">Open notification settings</string>
+    <string name="settings_notification_granted_toast">Notification permission granted</string>
+    <string name="settings_notification_denied_toast">Notification permission denied</string>
+    <string name="settings_battery">Battery optimisation</string>
+    <string name="settings_battery_ignored">Battery optimisation is off, so Android should keep the server running.</string>
+    <string name="settings_battery_optimised">Android may stop the server in the background. Disable battery optimisation for this app.</string>
+    <string name="settings_battery_action">Ignore battery optimisations</string>
+    <string name="settings_battery_already">Already allowed</string>
+    <string name="settings_storage_data_dir">Data directory</string>
+    <string name="settings_storage_log_file">Server log</string>
+    <string name="settings_copy_path">Copy path</string>
+    <string name="settings_path_copied">Path copied to the clipboard</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_could_not_open">Could not open the system settings screen on this device</string>
+    <string name="settings_unknown_error">unknown error</string>
+
+    <!-- First-run admin onboarding -->
+    <string name="admin_title">Create admin account</string>
+    <string name="admin_body">This server has no users yet. Create the first admin account to protect the web UI.</string>
+    <string name="admin_checking">Checking the server…</string>
+    <string name="admin_username">Username</string>
+    <string name="admin_password">Password</string>
+    <string name="admin_create">Create account</string>
+    <string name="admin_creating">Creating account…</string>
+    <string name="admin_skip">Skip - I will register in the browser</string>
+    <string name="admin_created">Admin account created. Sign in from the web UI.</string>
+    <string name="admin_skipped">You can create the first account from the web UI.</string>
+    <string name="admin_error_username">Username must be at least 3 characters.</string>
+    <string name="admin_error_password">Password must be at least 8 characters.</string>
+    <string name="admin_error_generic">Could not create the admin account. Check the server log for details.</string>
+
+    <!-- In-app web UI -->
+    <string name="browser_title">Yashi web UI</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_reload">Reload</string>
+    <string name="browser_not_running_title">Server is not running</string>
+    <string name="browser_not_running_body">Start the server to open the Yashi web UI.</string>
+    <string name="browser_go_back">Go back</string>
+    <string name="browser_load_error">Could not load the web UI: %1$s</string>
+    <string name="browser_retry">Retry</string>
+
+    <!-- One-shot notification permission prompt -->
+    <string name="notification_permission_granted">Notifications enabled</string>
+    <string name="notification_permission_denied">Notifications are disabled. The server notification will not be shown.</string>
+    <!-- Appearance (theme picker) -->
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_support">Choose the dashboard theme. The embedded Yashi web UI keeps its own theme.</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_nord">Nord</string>
+    <string name="theme_catppuccin">Catppuccin</string>
+
+    <!-- In-app updates -->
+    <string name="settings_section_updates">Updates</string>
+    <string name="settings_updates_current">Installed version: %1$s</string>
+    <string name="settings_updates_check">Check for updates</string>
+    <string name="settings_updates_checking">Checking…</string>
+    <string name="settings_updates_up_to_date">You are running the latest version.</string>
+    <string name="settings_updates_check_failed">Could not check for updates: %1$s</string>
+    <string name="settings_updates_available">Version %1$s is available (installed: %2$s).</string>
+    <string name="settings_updates_notes">Release notes</string>
+    <string name="settings_updates_size">Download size: %1$s</string>
+    <string name="settings_updates_downloading">Downloading update…</string>
+    <string name="settings_updates_progress">%1$d%%</string>
+    <string name="settings_updates_download">Download update</string>
+    <string name="settings_updates_downloaded">Update downloaded. Install it to finish.</string>
+    <string name="settings_updates_install">Install update</string>
+    <string name="settings_updates_install_started">Installer opened. Follow the system prompts to update Yashi.</string>
+    <string name="settings_updates_install_failed">Could not start the update installer: %1$s</string>
+    <string name="settings_updates_install_blocked">Android does not allow this app to install updates. Allow installing unknown apps for Yashi, then try again.</string>
+    <string name="settings_updates_allow_installs">Allow app installs</string>
+    <string name="settings_updates_download_failed">Could not download the update: %1$s</string>
+    <!-- LAN share QR card -->
+    <string name="server_share_title">Share on your network</string>
+    <string name="server_share_description">Scan this QR code from another device on the same Wi-Fi network to open the Yashi web UI.</string>
+    <string name="server_share_qr_description">QR code for the Yashi web UI network address</string>
+    <string name="server_share_qr_failed">Could not create the QR code. Share the address below instead.</string>
+    <string name="server_share_generating">Preparing the QR code…</string>
+    <string name="server_share_address_label">On the other device, open</string>
+    <string name="server_share_copy">Copy network URL</string>
+    <string name="server_share_copied">Network URL copied to the clipboard</string>
+    <string name="server_share_warning">This works only on the same Wi-Fi or Ethernet network, and the web UI uses plain HTTP. Only share it on a network you trust.</string>
+    <string name="server_share_enable_lan">Enable Expose on LAN in Settings to share the web UI on your network.</string>
+    <string name="server_share_start_server">Start the server to share it on your network.</string>
+    <string name="server_share_restart_server">Restart the server to apply the LAN bind address, then share it.</string>
+    <string name="server_share_no_address">No Wi-Fi or Ethernet address found. Connect this device to a network and try again.</string>
+    <!-- Sources / extensions -->
+    <string name="nav_sources">Sources</string>
+    <string name="extensions_title">Sources</string>
+    <string name="extensions_subtitle">Manage the extensions that add manga sources to Yashi.</string>
+    <string name="extensions_explanation">Extensions are prebuilt Android (aarch64) Yashi plugins. Install or update them from the repository catalog; the running server reloads them automatically (restart is only needed when the server is stopped).</string>
+    <string name="extensions_section_installed">Installed</string>
+    <plurals name="extensions_installed_count">
+        <item quantity="one">%1$d extension</item>
+        <item quantity="other">%1$d extensions</item>
+    </plurals>
+    <string name="extensions_installed_empty">No extensions installed yet. Use Add extension to install one from the catalog.</string>
+    <string name="extensions_badge_bundled">Bundled</string>
+    <string name="extensions_badge_user">Installed by you</string>
+    <string name="extensions_badge_override">Overrides bundled</string>
+    <string name="extensions_badge_ported">Ported to Rust</string>
+    <string name="extensions_badge_update">Update available</string>
+    <string name="extensions_bundled_only">Bundled with the app</string>
+    <string name="extensions_action_install">Install</string>
+    <string name="extensions_action_reinstall">Reinstall</string>
+    <string name="extensions_action_update">Update</string>
+    <string name="extensions_update_all">Update</string>
+    <string name="extensions_update_none">All installed sources are up to date.</string>
+    <string name="extensions_update_done">Updated %1$d installed source(s).</string>
+    <string name="extensions_update_partial">Updated %1$d source(s); %2$d failed.</string>
+    <string name="extensions_action_remove">Remove</string>
+    <string name="extensions_action_installed">Installed</string>
+    <string name="extensions_add">Add extension</string>
+    <string name="extensions_add_title">Add extension</string>
+    <string name="extensions_add_note">Extensions are downloaded from the Yashi catalog and checked before they are saved to the app.</string>
+    <string name="extensions_add_loading">Loading the catalog…</string>
+    <string name="extensions_add_empty">The extension catalog is empty or unavailable.</string>
+    <string name="extensions_add_error">Could not load the extension catalog: %1$s</string>
+    <string name="extensions_add_retry">Retry</string>
+    <string name="extensions_add_close">Close</string>
+    <string name="extensions_installing">Installing…</string>
+    <string name="extensions_install_failed">Could not install %1$s: %2$s</string>
+    <string name="extensions_remove_title">Remove extension?</string>
+    <string name="extensions_remove_body">Remove %1$s from the user-installed plugins? The running server reloads and the bundled copy, if any, becomes active immediately.</string>
+    <string name="extensions_remove_confirm">Remove</string>
+    <string name="extensions_remove_cancel">Cancel</string>
+    <string name="extensions_reloaded">Sources updated</string>
+    <string name="extensions_remove_failed">Could not remove %1$s: %2$s</string>
+    <string name="extensions_restart_banner_title">Server restart needed</string>
+    <string name="extensions_restart_banner_body">Extensions changed. Start or restart the server to load the new sources.</string>
+    <string name="extensions_restart_now">Restart server</string>
+    <string name="extensions_start_now">Start server</string>
+    <string name="extensions_restart_snackbar">Restart the server to load the new sources</string>
+    <string name="extensions_restart_action">Restart server</string>
+    <string name="extensions_start_action">Start server</string>
+    <string name="extensions_restart_failed">Could not restart the server: %1$s</string>
+    <string name="extensions_progress">%1$d%%</string>
+    <string name="extensions_error_generic">Something went wrong</string>
+    <string name="extensions_dismiss">Dismiss</string>
+    <!-- Extension repositories + enable/disable (v0.6.0) -->
+    <string name="extensions_section_repositories">Repositories</string>
+    <string name="extensions_repositories_add">Add repository</string>
+    <string name="extensions_repositories_add_title">Add repository</string>
+    <string name="extensions_repositories_add_input">Repository URL or GitHub link</string>
+    <string name="extensions_repositories_add_helper">Paste a direct HTTPS index.json URL, or a GitHub repository link such as https://github.com/owner/repo. The app checks the main and master branches for android/extensions/index.json or tanoshi-extensions.json.</string>
+    <string name="extensions_repositories_add_button">Add</string>
+    <string name="extensions_repositories_add_cancel">Cancel</string>
+    <string name="extensions_repositories_add_empty">Enter a repository URL or GitHub link</string>
+    <string name="extensions_repositories_add_invalid">Repository URLs must start with https://</string>
+    <string name="extensions_repositories_adding">Adding repository…</string>
+    <string name="extensions_repositories_added">Repository added</string>
+    <string name="extensions_repositories_remove">Remove</string>
+    <string name="extensions_repositories_remove_title">Remove repository?</string>
+    <string name="extensions_repositories_remove_body">Remove %1$s? Its extensions will no longer be listed in Add extension.</string>
+    <string name="extensions_repositories_remove_confirm">Remove</string>
+    <string name="extensions_repositories_remove_cancel">Cancel</string>
+    <string name="extensions_repositories_removed">Repository removed</string>
+    <string name="extensions_repositories_remove_failed">Could not remove the repository: %1$s</string>
+    <string name="extensions_repositories_default">Default</string>
+    <string name="extensions_repositories_empty">No repositories configured.</string>
+    <string name="extensions_repositories_loading">Loading repositories…</string>
+    <string name="extensions_failures_title">Some repositories could not be loaded</string>
+    <string name="extensions_failures_retry">Retry</string>
+    <string name="extensions_refresh">Refresh</string>
+    <string name="extensions_action_disable">Disable</string>
+    <string name="extensions_action_enable">Enable</string>
+    <string name="extensions_badge_disabled">Disabled</string>
+    <string name="extensions_toggle_failed">Could not update %1$s: %2$s</string>
+</resources>

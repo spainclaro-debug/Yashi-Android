@@ -1,0 +1,635 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 70b52d4..ce89fea 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -6603,7 +6603,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "tanoshi-web"
+-version = "0.0.0"
++version = "0.40.0"
+ dependencies = [
+  "anyhow",
+  "base64 0.23.1",
+diff --git a/crates/tanoshi-web/index.html b/crates/tanoshi-web/index.html
+index 6e1227e..8bd8e4f 100644
+--- a/crates/tanoshi-web/index.html
++++ b/crates/tanoshi-web/index.html
+@@ -3,8 +3,8 @@
+ 
+ <head>
+     <meta charset="utf-8" />
+-    <meta name="Description" content="Yakushi: self-hosted manga reader (fork of Tanoshi)">
+-    <title>Yakushi</title>
++    <meta name="Description" content="Yashi: self-hosted manga reader">
++    <title>Yashi</title>
+     <meta charset="utf-8">
+     <link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="4">
+     <link data-trunk rel="copy-file" href="static/manifest.webmanifest">
+diff --git a/crates/tanoshi-web/src/app.rs b/crates/tanoshi-web/src/app.rs
+index 46e621d..faf31f3 100644
+--- a/crates/tanoshi-web/src/app.rs
++++ b/crates/tanoshi-web/src/app.rs
+@@ -10,6 +10,7 @@ use wasm_bindgen::UnwrapThrowExt;
+ use wasm_bindgen_futures::spawn_local;
+ 
+ use crate::{
++    sources::Sources,
+     catalogue::Catalogue,
+     catalogue_list::CatalogueList,
+     common::{snackbar, Bottombar, LibrarySettings, Route, ServerStatus, SettingCategory, Spinner},
+@@ -76,13 +77,9 @@ impl App {
+             .future(app.server_status.signal_cloned().for_each(|server_status| {
+                 trace!("server_status: {server_status:?}");
+                 if let Some(server_status) = server_status {
+-                    if !server_status.activated {
+-                        info!("server inactivated, go to login");
+-                        local_storage().delete("token").unwrap_throw();
+-                        routing::go_to_url(&Route::Login.url());
+-                    } else if server_status.activated && !server_status.loggedin {
+-                        routing::go_to_url(&Route::Login.url());
+-                    } else if server_status.loggedin {
++                    // Yashi is single-device: there is no login page. The app
++                    // signs in automatically before loading the UI.
++                    if server_status.loggedin {
+                         spawn_local(async {
+                             loop {
+                                 debug!("subscribing recent updates");
+@@ -112,9 +109,11 @@ impl App {
+ 
+                         None
+                     }
+-                    Route::Login => Some(
+-                        Login::render(Login::new(), app.clone())
+-                    ),
++                    Route::Login => {
++                        // No login in Yashi: send stray visits to the library.
++                        routing::go_to_url(&Route::Root.url());
++                        None
++                    }
+                     Route::LibraryList => {
+                         Some(LibraryList::render(LibraryList::new()))
+                     }
+@@ -142,6 +141,9 @@ impl App {
+                     Route::Histories => Some(
+                         Histories::render(Histories::new(), app.clone()),
+                     ),
++                    Route::Sources => Some(
++                        Sources::render(Sources::new()),
++                    ),
+                     Route::Settings(category) => {
+                         let server_version = app.server_status.get_cloned().unwrap_or_default().version;
+                         Some(Settings::new(server_version, category).render())
+@@ -161,7 +163,7 @@ impl App {
+             })))
+             .child_signal(Route::signal().map(|x| {
+                 match x {
+-                    Route::LibraryList | Route::Library(_) | Route::CatalogueList | Route::Updates | Route::Histories | Route::Settings(SettingCategory::None) => Some(html!("div", {
++                    Route::LibraryList | Route::Library(_) | Route::CatalogueList | Route::Updates | Route::Histories | Route::Sources | Route::Settings(SettingCategory::None) => Some(html!("div", {
+                         .children(&mut [
+                             html!("div", {
+                                 .class("bottombar-spacing")
+diff --git a/crates/tanoshi-web/src/common/bottombar.rs b/crates/tanoshi-web/src/common/bottombar.rs
+index a49eda5..2e00483 100644
+--- a/crates/tanoshi-web/src/common/bottombar.rs
++++ b/crates/tanoshi-web/src/common/bottombar.rs
+@@ -119,6 +119,29 @@ impl Bottombar {
+                         })
+                     ])
+                 }),
++                link!(Route::Sources.url(), {
++                    .class_signal("active", Route::signal().map(|x| matches!(x, Route::Sources)))
++                    .children(&mut [
++                        svg!("svg", {
++                            .attr("xmlns", "http://www.w3.org/2000/svg")
++                            .attr("viewBox", "0 0 24 24")
++                            .attr("stroke", "currentColor")
++                            .attr("fill", "none")
++                            .children(&mut [
++                                svg!("path", {
++                                    .attr("stroke-linecap", "round")
++                                    .attr("stroke-linejoin", "round")
++                                    .attr("stroke-width", "1")
++                                    .class("heroicon-ui")
++                                    .attr("d", "M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z")
++                                })
++                            ])
++                        }),
++                        html!("span", {
++                            .text("Sources")
++                        })
++                    ])
++                }),
+                 link!(Route::Settings(SettingCategory::None).url(), {
+                     .class_signal("active", Route::signal().map(|x| matches!(x, Route::Settings(_))))
+                     .children(&mut [
+diff --git a/crates/tanoshi-web/src/common/route.rs b/crates/tanoshi-web/src/common/route.rs
+index 549031e..d01afcb 100644
+--- a/crates/tanoshi-web/src/common/route.rs
++++ b/crates/tanoshi-web/src/common/route.rs
+@@ -40,6 +40,7 @@ pub enum Route {
+     Chapter(i64, i64),
+     Updates,
+     Histories,
++    Sources,
+     Settings(SettingCategory),
+     TrackerLogin(String),
+     TrackerRedirect {
+@@ -67,6 +68,7 @@ impl Route {
+                     ["library", category_id] => Route::Library(category_id.parse().ok()),
+                     ["updates"] => Route::Updates,
+                     ["histories"] => Route::Histories,
++                    ["sources"] => Route::Sources,
+                     ["catalogue"] => Route::CatalogueList,
+                     ["catalogue", id] => {
+                         if let Ok(id) = id.parse() {
+@@ -223,6 +225,7 @@ impl Route {
+             }
+             Route::Updates => "/updates".to_string(),
+             Route::Histories => "/histories".to_string(),
++            Route::Sources => "/sources".to_string(),
+             Route::Settings(SettingCategory::None) => "/settings".to_string(),
+             Route::Settings(SettingCategory::Appearance) => "/settings/appearance".to_string(),
+             Route::Settings(SettingCategory::Chapters) => "/settings/chapters".to_string(),
+diff --git a/crates/tanoshi-web/src/lib.rs b/crates/tanoshi-web/src/lib.rs
+index 7846cb1..40c6d50 100644
+--- a/crates/tanoshi-web/src/lib.rs
++++ b/crates/tanoshi-web/src/lib.rs
+@@ -15,6 +15,7 @@ mod migration;
+ mod query;
+ mod reader;
+ mod settings;
++mod sources;
+ mod settings_backup;
+ mod settings_categories;
+ mod settings_download_queue;
+diff --git a/crates/tanoshi-web/src/settings.rs b/crates/tanoshi-web/src/settings.rs
+index 1ddd8a7..126b172 100644
+--- a/crates/tanoshi-web/src/settings.rs
++++ b/crates/tanoshi-web/src/settings.rs
+@@ -468,13 +468,13 @@ impl Settings {
+             .children(&mut [
+                 html!("a", {
+                     .class("list-item")
+-                    .attr("href", "https://github.com/spainclaro-debug/Yakushi/blob/main/android/CHANGELOG.md")
++                    .attr("href", "https://github.com/spainclaro-debug/Yashi-Android/blob/main/CHANGELOG.md")
+                     .attr("target", "_blank")
+                     .text("Changelog")
+                 }),
+                 html!("a", {
+                     .class("list-item")
+-                    .attr("href", "https://github.com/spainclaro-debug/Yakushi")
++                    .attr("href", "https://github.com/spainclaro-debug/Yashi-Android")
+                     .attr("target", "_blank")
+                     .text("Github")
+                 }),
+diff --git a/crates/tanoshi-web/src/sources.rs b/crates/tanoshi-web/src/sources.rs
+new file mode 100644
+index 0000000..8124de0
+--- /dev/null
++++ b/crates/tanoshi-web/src/sources.rs
+@@ -0,0 +1,429 @@
++use std::rc::Rc;
++
++use dominator::{clone, events, html, with_node, Dom};
++use futures_signals::signal::{Mutable, SignalExt};
++use futures_signals::signal_vec::{MutableVec, SignalVecExt};
++use gloo_timers::future::TimeoutFuture;
++use serde::Deserialize;
++use wasm_bindgen::prelude::*;
++use wasm_bindgen::JsCast;
++use wasm_bindgen_futures::spawn_local;
++use web_sys::HtmlInputElement;
++
++use crate::common::{snackbar, Spinner};
++use crate::query;
++use crate::utils::window;
++
++/// Catalog of prebuilt Android extensions (the same one the Yakushi server
++/// app used). Fetched directly by the web UI; installs go through the app's
++/// `TanoshiApp` bridge, which downloads the aarch64 plugin and hot-reloads the
++/// running server.
++const CATALOG_URL: &str =
++    "https://raw.githubusercontent.com/spainclaro-debug/tanoshi-extension/main/android/extensions/index.json";
++
++#[derive(Clone, Debug)]
++struct InstalledSource {
++    id: i64,
++    name: String,
++    version: String,
++    icon: String,
++}
++
++#[derive(Clone, Debug, Deserialize)]
++struct CatalogDocument {
++    #[serde(default)]
++    extensions: Vec<CatalogEntry>,
++}
++
++#[derive(Clone, Debug, Deserialize)]
++struct CatalogEntry {
++    name: String,
++    #[serde(rename = "displayName", default)]
++    display_name: String,
++    #[serde(default)]
++    description: String,
++    #[serde(default)]
++    ported: bool,
++}
++
++impl CatalogEntry {
++    fn label(&self) -> &str {
++        if self.display_name.is_empty() {
++            &self.name
++        } else {
++            &self.display_name
++        }
++    }
++}
++
++pub struct Sources {
++    installed: Rc<MutableVec<InstalledSource>>,
++    catalog: Rc<MutableVec<CatalogEntry>>,
++    visible: Rc<MutableVec<CatalogEntry>>,
++    installed_names: Mutable<Vec<String>>,
++    search: Mutable<String>,
++    loading: Mutable<bool>,
++    busy: Mutable<Option<String>>,
++    status: Mutable<String>,
++}
++
++impl Sources {
++    pub fn new() -> Rc<Self> {
++        let this = Rc::new(Self {
++            installed: Rc::new(MutableVec::new()),
++            catalog: Rc::new(MutableVec::new()),
++            visible: Rc::new(MutableVec::new()),
++            installed_names: Mutable::new(Vec::new()),
++            search: Mutable::new(String::new()),
++            loading: Mutable::new(false),
++            busy: Mutable::new(None),
++            status: Mutable::new(String::new()),
++        });
++        Self::fetch_installed(this.clone());
++        Self::fetch_catalog(this.clone());
++        this
++    }
++
++    fn normalize(name: &str) -> String {
++        name.chars()
++            .filter(|c| c.is_alphanumeric())
++            .flat_map(|c| c.to_lowercase())
++            .collect()
++    }
++
++    fn rebuild_visible(this: &Rc<Self>) {
++        let query = this.search.get_cloned().trim().to_lowercase();
++        let entries: Vec<CatalogEntry> = this
++            .catalog
++            .lock_ref()
++            .iter()
++            .filter(|entry| {
++                query.is_empty()
++                    || entry.label().to_lowercase().contains(&query)
++                    || entry.name.to_lowercase().contains(&query)
++            })
++            .cloned()
++            .collect();
++        let mut entries = entries;
++        entries.sort_by_key(|entry| entry.label().to_lowercase());
++        this.visible.lock_mut().replace_cloned(entries);
++    }
++
++    fn fetch_installed(this: Rc<Self>) {
++        spawn_local(async move {
++            match query::fetch_sources().await {
++                Ok(sources) => {
++                    let mut names = Vec::with_capacity(sources.len());
++                    let installed: Vec<InstalledSource> = sources
++                        .iter()
++                        .map(|source| {
++                            names.push(Self::normalize(&source.name));
++                            InstalledSource {
++                                id: source.id,
++                                name: source.name.clone(),
++                                version: source.version.clone(),
++                                icon: source.icon.clone(),
++                            }
++                        })
++                        .collect();
++                    this.installed_names.set(names);
++                    this.installed.lock_mut().replace_cloned(installed);
++                    Self::rebuild_visible(&this);
++                }
++                Err(error) => {
++                    this.status.set(format!("Could not load installed sources: {error}"));
++                }
++            }
++        });
++    }
++
++    fn fetch_catalog(this: Rc<Self>) {
++        this.loading.set(true);
++        spawn_local(async move {
++            let result = async {
++                let response = reqwest::get(CATALOG_URL).await?;
++                let text = response.text().await?;
++                let document: CatalogDocument = serde_json::from_str(&text)?;
++                Ok::<_, Box<dyn std::error::Error>>(document.extensions)
++            }
++            .await;
++
++            match result {
++                Ok(entries) => {
++                    this.catalog.lock_mut().replace_cloned(entries);
++                    Self::rebuild_visible(&this);
++                }
++                Err(error) => {
++                    this.status
++                        .set(format!("Could not load the extension catalog: {error}"));
++                }
++            }
++            this.loading.set(false);
++        });
++    }
++
++    fn install(this: Rc<Self>, entry: CatalogEntry) {
++        if this.busy.get_cloned().is_some() {
++            return;
++        }
++        let Some(bridge) = android_bridge() else {
++            this.status.set(
++                "Installing sources is only available inside the Yashi app.".to_string(),
++            );
++            return;
++        };
++
++        let label = entry.label().to_string();
++        this.busy.set(Some(entry.name.clone()));
++        this.status.set(format!("Installing {label}…"));
++
++        let payload = serde_json::json!([{
++            "name": entry.name,
++            "displayName": entry.display_name,
++        }])
++        .to_string();
++        let args = js_sys::Array::new();
++        args.push(&JsValue::from_str(&payload));
++        if call_bridge(&bridge, "installExtensions", &args).is_none() {
++            this.busy.set(None);
++            this.status
++                .set("The app could not start the extension installer.".to_string());
++            return;
++        }
++
++        spawn_local(async move {
++            for _ in 0..45 {
++                TimeoutFuture::new(1000).await;
++                if let Ok(sources) = query::fetch_sources().await {
++                    let wanted = Self::normalize(&label);
++                    if sources
++                        .iter()
++                        .any(|source| Self::normalize(&source.name) == wanted)
++                    {
++                        this.busy.set(None);
++                        this.status.set(format!("{label} installed."));
++                        snackbar::show(format!("{label} installed"));
++                        Self::fetch_installed(this.clone());
++                        return;
++                    }
++                }
++            }
++            this.busy.set(None);
++            this.status
++                .set(format!("{label} did not appear. Check the app log and try again."));
++        });
++    }
++
++    fn render_installed(this: Rc<Self>) -> Dom {
++        html!("div", {
++            .children(&mut [
++                html!("h3", {
++                    .style("margin", "0.75rem 0.5rem 0.25rem 0.5rem")
++                    .text("Installed")
++                }),
++                html!("div", {
++                    .child_signal(this.installed.signal_vec_cloned().len().map(|len| {
++                        (len == 0).then(|| html!("p", {
++                            .style("margin", "0.25rem 0.5rem 0.75rem 0.5rem")
++                            .style("opacity", "0.8")
++                            .text("No sources installed yet. Add one from the catalog below.")
++                        }))
++                    }))
++                }),
++                html!("ul", {
++                    .class(["list", "group"])
++                    .style("margin", "0 0.5rem 0.75rem 0.5rem")
++                    .children_signal_vec(this.installed.signal_vec_cloned().map(|source| {
++                        let icon = if source.icon.is_empty() {
++                            "/icons/192.png".to_string()
++                        } else {
++                            source.icon.clone()
++                        };
++                        html!("li", {
++                            .class("list-item")
++                            .style("display", "flex")
++                            .style("align-items", "center")
++                            .children(&mut [
++                                html!("img", {
++                                    .style("width", "2.5rem")
++                                    .style("height", "2.5rem")
++                                    .style("margin-right", "0.6rem")
++                                    .style("border-radius", "0.5rem")
++                                    .attr("src", &icon)
++                                }),
++                                html!("div", {
++                                    .style("display", "flex")
++                                    .style("flex-direction", "column")
++                                    .children(&mut [
++                                        html!("span", { .text(&source.name) }),
++                                        html!("span", {
++                                            .style("font-size", "0.75rem")
++                                            .style("opacity", "0.7")
++                                            .text(&source.version)
++                                        })
++                                    ])
++                                })
++                            ])
++                        })
++                    }))
++                })
++            ])
++        })
++    }
++
++    fn render_catalog(this: Rc<Self>) -> Dom {
++        html!("div", {
++            .children(&mut [
++                html!("h3", {
++                    .style("margin", "0.75rem 0.5rem 0.25rem 0.5rem")
++                    .text("Available sources")
++                }),
++                html!("div", {
++                    .style("padding", "0 0.5rem 0.5rem 0.5rem")
++                    .child(html!("input" => HtmlInputElement, {
++                        .style("width", "100%")
++                        .style("box-sizing", "border-box")
++                        .attr("type", "search")
++                        .attr("placeholder", "Search sources…")
++                        .with_node!(input => {
++                            .event(clone!(this => move |_: events::Input| {
++                                this.search.set(input.value());
++                                Self::rebuild_visible(&this);
++                            }))
++                        })
++                    }))
++                }),
++                html!("div", {
++                    .style("display", "flex")
++                    .style("justify-content", "center")
++                    .visible_signal(this.loading.signal())
++                    .child(Spinner::render(Spinner::new()))
++                }),
++                html!("ul", {
++                    .class(["list", "group"])
++                    .style("margin", "0 0.5rem 0.75rem 0.5rem")
++                    .children_signal_vec(this.visible.signal_vec_cloned().map(clone!(this => move |entry| {
++                        let label = entry.label().to_string();
++                        let description = entry.description.clone();
++                        let subtitle = if entry.ported {
++                            format!("{description} · Ported to Rust")
++                        } else {
++                            description
++                        };
++                        let installed = this
++                            .installed_names
++                            .lock_ref()
++                            .iter()
++                            .any(|name| *name == Self::normalize(&entry.name));
++                        let busy = this.busy.get_cloned().as_deref() == Some(entry.name.as_str());
++                        html!("li", {
++                            .class("list-item")
++                            .style("display", "flex")
++                            .style("align-items", "center")
++                            .style("justify-content", "space-between")
++                            .children(&mut [
++                                html!("div", {
++                                    .style("display", "flex")
++                                    .style("flex-direction", "column")
++                                    .style("min-width", "0")
++                                    .children(&mut [
++                                        html!("span", {
++                                            .text(&label)
++                                        }),
++                                        html!("span", {
++                                            .style("font-size", "0.75rem")
++                                            .style("opacity", "0.7")
++                                            .text(&subtitle)
++                                        })
++                                    ])
++                                }),
++                                html!("div", {
++                                    .style("margin-left", "0.5rem")
++                                    .children(&mut [
++                                        if installed {
++                                            html!("span", {
++                                                .style("font-size", "0.8rem")
++                                                .style("opacity", "0.75")
++                                                .text("Installed")
++                                            })
++                                        } else if busy {
++                                            html!("span", {
++                                                .style("font-size", "0.8rem")
++                                                .text("Installing…")
++                                            })
++                                        } else {
++                                            html!("button", {
++                                                .text("Install")
++                                                .event(clone!(this, entry => move |_: events::Click| {
++                                                    Self::install(this.clone(), entry.clone());
++                                                }))
++                                            })
++                                        }
++                                    ])
++                                })
++                            ])
++                        })
++                    })))
++                })
++            ])
++        })
++    }
++
++    pub fn render(self: Rc<Self>) -> Dom {
++        let this = self;
++        html!("div", {
++            .class("main")
++            .children(&mut [
++                html!("div", {
++                    .class("topbar")
++                    .children(&mut [
++                        html!("div", {}),
++                        html!("span", {
++                            .class("title")
++                            .text("Sources")
++                        }),
++                        html!("div", {})
++                    ])
++                }),
++                html!("div", {
++                    .class("topbar-spacing")
++                }),
++                html!("div", {
++                    .class("content")
++                    .children(&mut [
++                        html!("p", {
++                            .style("margin", "0.5rem")
++                            .style("opacity", "0.85")
++                            .text("Sources add manga catalogs to Yashi. Install or update them here; they load instantly.")
++                        }),
++                        html!("div", {
++                            .style("margin", "0.5rem")
++                            .style("min-height", "1rem")
++                            .style("opacity", "0.9")
++                            .text_signal(this.status.signal_cloned())
++                        }),
++                        Self::render_installed(this.clone()),
++                        Self::render_catalog(this.clone()),
++                        html!("div", {
++                            .class("bottombar-spacing")
++                        })
++                    ])
++                })
++            ])
++        })
++    }
++}
++
++fn android_bridge() -> Option<JsValue> {
++    js_sys::Reflect::get(window().as_ref(), &JsValue::from_str("TanoshiApp"))
++        .ok()
++        .filter(|value| !value.is_undefined() && !value.is_null())
++}
++
++fn call_bridge(bridge: &JsValue, method: &str, args: &js_sys::Array) -> Option<JsValue> {
++    let function = js_sys::Reflect::get(bridge, &JsValue::from_str(method))
++        .ok()?
++        .dyn_into::<js_sys::Function>()
++        .ok()?;
++    function.apply(bridge, args).ok()
++}
+diff --git a/crates/tanoshi-web/static/manifest.webmanifest b/crates/tanoshi-web/static/manifest.webmanifest
+index 85e672d..a6a6f12 100644
+--- a/crates/tanoshi-web/static/manifest.webmanifest
++++ b/crates/tanoshi-web/static/manifest.webmanifest
+@@ -1,7 +1,7 @@
+ {
+-  "short_name": "Yakushi",
+-  "name": "Yakushi - self-hosted manga reader",
+-  "description": "Self-hosted manga reader (fork of Tanoshi)",
++  "short_name": "Yashi",
++  "name": "Yashi - self-hosted manga reader",
++  "description": "Self-hosted manga reader and server in one app",
+   "icons": [
+     {
+       "src": "/icons/192.png",
