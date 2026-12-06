@@ -3,6 +3,27 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.4-alpha
+
+### Added
+
+- **Update all** button on the Sources page: updates every installed source
+  that has a newer catalog build in one go (with progress and a status line).
+- **Refresh** button on the Sources page: re-fetches the catalog and installed
+  sources (so newly added extensions in a repository show up immediately).
+
+### Fixed
+
+- **"Could not start the reader" on some devices:** the embedded server no
+  longer assumes port 8080 is free. Before starting, Yashi picks a free
+  loopback port (and rewrites its config); if a start still fails, it retries
+  once on another free port automatically.
+- The startup error screen now shows the real failure reason and the port, and
+  has a **Retry** button that switches to a new free port and restarts the
+  server. A sign-in failure also has a Retry button.
+- The WebView is recreated when the port changes, so a retry lands on the new
+  server instead of a dead URL.
+
 ## 0.1.3-alpha
 
 ### Added

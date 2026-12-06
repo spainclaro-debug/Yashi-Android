@@ -48,6 +48,7 @@ Sources screen, with the frontend's UI:
   **Update**, **Enable/Disable** and **Remove** actions;
 - **Available sources** from the [tanoshi-extension](https://github.com/spainclaro-debug/tanoshi-extension)
   catalog, searchable, with one-tap **Install/Update**;
+- **Update all** and **Refresh** controls at the top;
 - **Repositories**: the built-in catalog plus custom catalog/GitHub repository
   links, with removal;
 - repository warnings and action status.
@@ -55,6 +56,14 @@ Sources screen, with the frontend's UI:
 Installing or updating downloads the plugin for arm64 Android, stores it under
 `files/tanoshi/plugins`, and the app calls the server's
 `/api/extensions/reload` endpoint so the change applies immediately.
+
+## Troubleshooting
+
+If the app says it cannot start the reader, Yashi now recovers by itself: it
+picks a free loopback port instead of assuming 8080 is available, and retries
+once on failure. The error screen shows the reason and a Retry button. This is
+mostly relevant on devices where another app or a second Yakushi server already
+uses the default port.
 
 ## Build
 

@@ -24,15 +24,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,28 +47,46 @@ import dev.spainclaro.tanoshi.auth.LocalAuth
 import dev.spainclaro.tanoshi.server.RunState
 import dev.spainclaro.tanoshi.server.ServerStateRepository
 import dev.spainclaro.tanoshi.server.TanhoshiService
+import dev.spainclaro.tanoshi.startup.YashiStartup
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Yashi is a single-device app: there is no server dashboard. It starts the
- * embedded server on loopback, signs in locally (no login page), then shows the
- * Tanoshi/Yakushi web UI full screen as the main interface.
+ * embedded server on loopback (picking a free port first), signs in locally
+ * (no login page), then shows the Tanoshi/Yakushi web UI full screen.
  */
 @Composable
 fun YashiRoot() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val snapshot by ServerStateRepository.state.collectAsStateWithLifecycle()
     var token by remember { mutableStateOf<String?>(null) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var authAttempt by remember { mutableStateOf(0) }
+    var retried by remember { mutableStateOf(false) }
+    var retrying by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (ServerStateRepository.state.value.state == RunState.STOPPED) {
+            // Make sure the default port is usable before the first launch.
+            withContext(Dispatchers.IO) { runCatching { YashiStartup.prepare(context) } }
             runCatching { TanhoshiService.start(context) }
         }
     }
 
-    LaunchedEffect(snapshot.state, snapshot.port) {
+    // A device may already use the configured port (8080). If the first start
+    // fails, retry once on a different free port automatically.
+    LaunchedEffect(snapshot.state) {
+        if (snapshot.state == RunState.ERROR && !retried) {
+            retried = true
+            withContext(Dispatchers.IO) { runCatching { YashiStartup.forceNewPort(context) } }
+            runCatching { TanhoshiService.restart(context) }
+        }
+    }
+
+    LaunchedEffect(snapshot.state, snapshot.port, authAttempt) {
         if (snapshot.state == RunState.RUNNING && token == null) {
             val result = withContext(Dispatchers.IO) {
                 LocalAuth.ensureToken(context, snapshot.port)
@@ -84,14 +104,42 @@ fun YashiRoot() {
             .background(ComposeColor.Black),
     ) {
         when {
-            token != null -> YashiWebView(port = snapshot.port, token = token!!)
+            token != null && snapshot.state == RunState.RUNNING ->
+                key(snapshot.port) {
+                    YashiWebView(port = snapshot.port, token = token!!)
+                }
             snapshot.state == RunState.ERROR -> StartupMessage(
                 title = "Yashi could not start the reader",
-                body = snapshot.lastError ?: "The local server reported an error.",
+                body = buildString {
+                    append(snapshot.lastError ?: "The local server reported an error.")
+                    append("\n\nPort: ")
+                    append(snapshot.port)
+                    append(". Yashi retries automatically on another port; if this persists, tap Retry or reinstall the app.")
+                },
+                actionLabel = if (retrying) "Retrying…" else "Retry",
+                onAction = {
+                    if (!retrying) {
+                        retrying = true
+                        token = null
+                        authError = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                runCatching { YashiStartup.forceNewPort(context) }
+                            }
+                            runCatching { TanhoshiService.restart(context) }
+                            retrying = false
+                        }
+                    }
+                },
             )
             authError != null -> StartupMessage(
                 title = "Yashi could not sign in",
                 body = authError ?: "Unknown error.",
+                actionLabel = "Retry",
+                onAction = {
+                    authError = null
+                    authAttempt += 1
+                },
             )
             else -> Column(
                 modifier = Modifier.align(Alignment.Center),
@@ -101,7 +149,11 @@ fun YashiRoot() {
                 CircularProgressIndicator(color = ComposeColor(0xFFA51622))
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "Starting Yashi…",
+                    text = if (snapshot.state == RunState.STARTING) {
+                        "Starting Yashi…"
+                    } else {
+                        "Waiting for the reader…"
+                    },
                     color = ComposeColor.White,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -111,7 +163,12 @@ fun YashiRoot() {
 }
 
 @Composable
-private fun StartupMessage(title: String, body: String) {
+private fun StartupMessage(
+    title: String,
+    body: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -126,6 +183,12 @@ private fun StartupMessage(title: String, body: String) {
             color = ComposeColor(0xFFCCCCCC),
             style = MaterialTheme.typography.bodySmall,
         )
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onAction) {
+                Text(actionLabel)
+            }
+        }
     }
 }
 
@@ -207,8 +270,8 @@ private fun YashiWebView(port: Int, token: String) {
                         request: WebResourceRequest?,
                         error: WebResourceError?,
                     ) {
-                        // The page itself is loaded after the server is up; ignore
-                        // resource errors (e.g. a cover image that cannot load).
+                        // Ignore resource errors; the page is loaded once the
+                        // server is ready and individual images may fail.
                     }
 
                     override fun shouldOverrideUrlLoading(

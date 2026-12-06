@@ -1,8 +1,17 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 70b52d4..ce89fea 100644
+index 70b52d4..cd4af9e 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -6603,7 +6603,7 @@ dependencies = [
+@@ -1061,8 +1061,6 @@ dependencies = [
+ [[package]]
+ name = "compress-tools"
+ version = "0.16.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "51fb07cbf6204adb9e71af7b689dc5caeca6147f9d9dd5c8f9ae3447147012c0"
+ dependencies = [
+  "derive_more 2.1.1",
+  "libc",
+@@ -6603,7 +6601,7 @@ dependencies = [
  
  [[package]]
  name = "tanoshi-web"
@@ -185,10 +194,10 @@ index 1ddd8a7..126b172 100644
                  }),
 diff --git a/crates/tanoshi-web/src/sources.rs b/crates/tanoshi-web/src/sources.rs
 new file mode 100644
-index 0000000..826604d
+index 0000000..453d1be
 --- /dev/null
 +++ b/crates/tanoshi-web/src/sources.rs
-@@ -0,0 +1,794 @@
+@@ -0,0 +1,853 @@
 +use std::rc::Rc;
 +
 +use dominator::{clone, events, html, with_node, Dom};
@@ -300,6 +309,7 @@ index 0000000..826604d
 +    seq: Mutable<i32>,
 +    loading: Mutable<bool>,
 +    busy: Mutable<bool>,
++    has_updates: Mutable<bool>,
 +    status: Mutable<String>,
 +    has_bridge: bool,
 +}
@@ -318,6 +328,7 @@ index 0000000..826604d
 +            seq: Mutable::new(0),
 +            loading: Mutable::new(true),
 +            busy: Mutable::new(false),
++            has_updates: Mutable::new(false),
 +            status: Mutable::new(String::new()),
 +            has_bridge,
 +        });
@@ -357,6 +368,8 @@ index 0000000..826604d
 +        let mut failures = state.failures.clone();
 +        failures.retain(|failure| !failure.trim().is_empty());
 +        this.failures.lock_mut().replace_cloned(failures);
++        this.has_updates
++            .set(state.installed.iter().any(|extension| extension.update_available));
 +        this.installed.lock_mut().replace_cloned(state.installed);
 +        this.catalog.lock_mut().replace_cloned(state.catalog);
 +        let mut repositories = state.repositories;
@@ -529,6 +542,42 @@ index 0000000..826604d
 +            &args,
 +            "Removing repository…",
 +            60_000,
++        );
++    }
++
++    /// Updates every installed source that has a newer catalog build, in one
++    /// bridge call (the app installs them sequentially and hot-reloads once).
++    fn update_all(this: Rc<Self>) {
++        if this.busy.get() {
++            return;
++        }
++        let names: Vec<String> = this
++            .installed
++            .lock_ref()
++            .iter()
++            .filter(|extension| extension.update_available)
++            .map(|extension| extension.name.clone())
++            .collect();
++        if names.is_empty() {
++            this.status.set("All sources are up to date.".to_string());
++            return;
++        }
++        let count = names.len();
++        let payload = serde_json::json!(
++            names
++                .iter()
++                .map(|name| serde_json::json!({ "name": name }))
++                .collect::<Vec<_>>()
++        )
++        .to_string();
++        let args = js_sys::Array::new();
++        args.push(&JsValue::from_str(&payload));
++        Self::run_action(
++            this,
++            "installExtensions",
++            &args,
++            &format!("Updating {count} source(s)…"),
++            180_000usize.saturating_mul(count.max(1)),
 +        );
 +    }
 +
@@ -898,6 +947,25 @@ index 0000000..826604d
 +                            .style("margin", "0.5rem")
 +                            .style("opacity", "0.85")
 +                            .text("Sources add manga catalogs to Yashi. Install, update, disable or remove them here.")
++                        }),
++                        html!("div", {
++                            .style("display", "flex")
++                            .style("gap", "0.5rem")
++                            .style("padding", "0 0.5rem 0.5rem 0.5rem")
++                            .children(&mut [
++                                html!("button", {
++                                    .style("flex", "1")
++                                    .text("Update all")
++                                    .attr_signal("disabled", this.has_updates.signal().map(|updates| if updates { None } else { Some("true") }))
++                                    .event(clone!(this => move |_: events::Click| Self::update_all(this.clone())))
++                                }),
++                                html!("button", {
++                                    .style("flex", "1")
++                                    .text("Refresh")
++                                    .attr_signal("disabled", this.loading.signal().map(|loading| if loading { Some("true") } else { None }))
++                                    .event(clone!(this => move |_: events::Click| Self::refresh(this.clone())))
++                                })
++                            ])
 +                        }),
 +                        html!("div", {
 +                            .style("margin", "0.5rem")
