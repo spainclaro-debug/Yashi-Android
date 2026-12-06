@@ -29,6 +29,12 @@ object AppPaths {
     fun cache(context: Context): File = File(home(context), "cache")
     fun manga(context: Context): File = File(home(context), "manga")
 
+    /**
+     * Default offline-chapter folder when public storage is not available.
+     * See [ConfigManager.downloadDirectory].
+     */
+    fun downloads(context: Context): File = File(home(context), "downloads")
+
     /** Log file that mirrors the server's stdout/stderr. */
     fun serverLog(context: Context): File = File(home(context), "server.log")
 
@@ -51,6 +57,7 @@ object AppPaths {
             tempChapters(context),
             cache(context),
             manga(context),
+            downloads(context),
         ).forEach { it.mkdirs() }
     }
 }

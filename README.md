@@ -61,9 +61,20 @@ Installing or updating downloads the plugin for arm64 Android, stores it under
 
 If the app says it cannot start the reader, Yashi now recovers by itself: it
 picks a free loopback port instead of assuming 8080 is available, and retries
-once on failure. The error screen shows the reason and a Retry button. This is
-mostly relevant on devices where another app or a second Yakushi server already
-uses the default port.
+once on failure. The error screen shows the reason (including the last lines of
+the bundled server's output) and a Retry button. This is mostly relevant on
+devices where another app or a second Yakushi server already uses the default
+port.
+
+On a fresh device (no old Yakushi server app installed), the app now works out
+of the box: offline chapters are stored in the app's private storage, because
+the public `/storage/emulated/0/yakushi/.downloaded` folder is only writable
+after All files access has been granted. If you grant All files access in
+Android Settings, Yashi moves downloads to the public folder on the next start.
+
+**No other app is required.** The Tanoshi/Yakushi server binary is bundled in
+the APK (`libtanoshi.so`); installing the separate Yakushi server app is not
+needed and does not affect Yashi.
 
 ## Build
 

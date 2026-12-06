@@ -3,6 +3,24 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.6-alpha
+
+### Fixed
+
+- **Fresh installs no longer die with "The Tanoshi server exited before it
+  became ready (exit code 1)".** The bundled server's `download_path` pointed
+  at `/storage/emulated/0/yakushi/.downloaded`, a folder that only exists when
+  the older Yakushi server app created it. A new device has neither the folder
+  nor All files access, so the server's very first bootstrap step
+  (`create_dir_all(download_path)`) failed with EACCES and the process exited
+  with code 1 before it could listen. Yashi now keeps offline chapters in its
+  own private storage unless All files access has actually been granted, and it
+  creates the folder before starting the server. Existing configs are migrated
+  in place.
+- The startup error screen now shows the **last lines of the bundled server's
+  output** instead of "see the log above for details" — Yashi has no log viewer,
+  so that explanation was a dead end.
+
 ## 0.1.5-alpha
 
 ### Fixed

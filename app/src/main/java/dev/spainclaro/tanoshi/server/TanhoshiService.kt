@@ -457,7 +457,7 @@ class TanhoshiService : Service() {
             Readiness.PROCESS_EXITED -> {
                 exitCode = processExitCode(process)
                 startupError = "The Tanoshi server exited before it became ready " +
-                    "(exit code ${exitCode ?: "unknown"}); see the log above for details"
+                    "(exit code ${exitCode ?: "unknown"})"
             }
 
             Readiness.TIMEOUT -> {
@@ -661,12 +661,15 @@ class TanhoshiService : Service() {
             // A stop/restart is in flight and owns the state transitions.
             return
         }
-        val message = startupError ?: when (exitCode) {
+        // The pumped stdout/stderr has been fully drained by the caller by now
+        // (stdoutJob/stderrJob were joined first), so the tail captured here is
+        // complete. Yashi has no log viewer, so surface it on the error screen
+        // instead of the old "see the log above for details".
+        val message = (startupError ?: when (exitCode) {
             null -> "The Tanoshi server process stopped unexpectedly"
             0 -> "The Tanoshi server exited unexpectedly (exit code 0)"
-            else -> "The Tanoshi server exited unexpectedly (exit code $exitCode); " +
-                "see the log for details"
-        }
+            else -> "The Tanoshi server exited unexpectedly (exit code $exitCode)"
+        }) + serverOutputTail()
 
         // Watchdog: the native server child process can be killed while the app
         // process itself survives (Android 12+ "phantom process" killer, OEM
@@ -775,6 +778,22 @@ class TanhoshiService : Service() {
         ServerStateRepository.appendLog(LogStream.SYSTEM, message)
         logWriter.append(LogStream.SYSTEM, message)
         Log.i(TAG, message)
+    }
+
+    /**
+     * The last few lines the bundled server printed (stdout + stderr), sized to
+     * fit on the startup error screen. The app has no log viewer of its own, so
+     * without this a failed start only showed "see the log above" with no log
+     * to see. Short lines are enough here; the full log stays in server.log.
+     */
+    private fun serverOutputTail(maxLines: Int = 8, maxCharsPerLine: Int = 240): String {
+        val lines = ServerStateRepository.logs.value
+            .filter { line -> line.stream != LogStream.SYSTEM }
+            .map { line -> line.text.trim() }
+            .filter { text -> text.isNotBlank() }
+            .takeLast(maxLines)
+            .map { text -> text.take(maxCharsPerLine) }
+        return if (lines.isEmpty()) "" else "\n\nLast server output:\n" + lines.joinToString("\n")
     }
 
     private fun failStart(generation: Int, message: String) {

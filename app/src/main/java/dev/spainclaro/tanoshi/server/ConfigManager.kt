@@ -1,6 +1,7 @@
 package dev.spainclaro.tanoshi.server
 
 import android.content.Context
+import android.os.Build
 import android.os.Environment
 import dev.spainclaro.tanoshi.settings.AppSettings
 import java.io.File
@@ -41,7 +42,7 @@ object ConfigManager {
             AppSettings.port = port
         } else {
             repairSecretIfNeeded(config)
-            ensurePublicDownloadPath(context, config)
+            ensureDownloadPath(context, config)
         }
         return config
     }
@@ -52,7 +53,7 @@ object ConfigManager {
         val database = q(AppPaths.database(context).absolutePath)
         val plugins = q(AppPaths.plugins(context).absolutePath)
         val manga = q(AppPaths.manga(context).absolutePath)
-        val publicDownloads = q(publicDownloadDirectory().absolutePath)
+        val downloads = q(downloadDirectory(context).absolutePath)
         val cache = q(AppPaths.cache(context).absolutePath)
         val secret = generateSecret()
         return """
@@ -73,7 +74,7 @@ object ConfigManager {
               metadata_timeout_secs: 30
               image_timeout_secs: 120
             local_path: $manga
-            download_path: $publicDownloads
+            download_path: $downloads
             cache_path: $cache
             enable_playground: false
             telegram: null
@@ -91,15 +92,44 @@ object ConfigManager {
         File(Environment.getExternalStorageDirectory(), "yakushi/.downloaded")
 
     /**
-     * Existing installs were seeded with `download_path: <home>/downloads` or
-     * `<home>/.tempchapter`. Offline chapters now live in public storage under
-     * /storage/emulated/0/yakushi/.downloaded, so rewrite the path in place
-     * (keeping everything else) and make sure the directory exists before the
-     * server starts. Requires All files access on Android 11+.
+     * App-private folder for offline chapters. Always writable; used unless the
+     * user granted All files access.
+     *
+     * The bundled server's bootstrap calls `create_dir_all(download_path)` as
+     * its very first step and exits with code 1 when that fails. A fresh
+     * install has neither the public folder nor All files access, so pointing
+     * the config at public storage made every first launch on a new device die
+     * with "The Tanoshi server exited before it became ready (exit code 1)".
      */
-    private fun ensurePublicDownloadPath(context: Context, config: File) {
-        val directory = publicDownloadDirectory()
-        directory.mkdirs()
+    fun privateDownloadDirectory(context: Context): File =
+        File(AppPaths.home(context), "downloads")
+
+    /**
+     * Whether public storage can actually be written. `MANAGE_EXTERNAL_STORAGE`
+     * is declared in the manifest but only usable when the user granted it in
+     * system settings; on a brand-new device it is not granted, so the app must
+     * fall back to private storage instead of failing at startup.
+     */
+    private fun canUsePublicStorage(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
+
+    /** Folder the server should download chapters to on this device. */
+    fun downloadDirectory(context: Context): File =
+        if (canUsePublicStorage()) publicDownloadDirectory() else privateDownloadDirectory(context)
+
+    /**
+     * Points `download_path` at a folder the server can definitely create.
+     *
+     * Existing installs may have been seeded with public storage even when the
+     * app never got All files access (or the old Yakushi server app's folder no
+     * longer exists). Rewrite the path in place to the folder this device can
+     * actually use and create it before the server starts, keeping everything
+     * else in the config untouched.
+     */
+    private fun ensureDownloadPath(context: Context, config: File) {
+        val directory = downloadDirectory(context)
+        runCatching { directory.mkdirs() }
         val wanted = "download_path: ${q(directory.absolutePath)}"
         val current = runCatching { config.readText() }.getOrNull() ?: return
         val updated = if (DOWNLOAD_PATH_REGEX.containsMatchIn(current)) {
