@@ -48,10 +48,30 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
+      - name: Compute app version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          NAME="0.1.2-alpha"
+          CODE="102"
+          if [[ "$GITHUB_REF" == refs/tags/alpha-* ]]; then
+            VERSION="${GITHUB_REF_NAME#alpha-}"
+            NAME="${VERSION}-alpha"
+            IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+            CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+
       - name: Build debug APK
+        env:
+          APP_VERSION_NAME: ${{ steps.version.outputs.name }}
+          APP_VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace \
+            -PappVersionName="$APP_VERSION_NAME" -PappVersionCode="$APP_VERSION_CODE"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -67,7 +87,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          NOTES="Early alpha build of **Yashi** - a standalone Android app that merges the manga server and the web frontend into one app. No separate server, no accounts/login: the app starts the bundled server on loopback and opens the reader/frontend directly. Sources (extensions) are managed from the new **Sources** tab in the frontend, using the same prebuilt extension catalog as the Yakushi server. Notes: this is an alpha, expect rough edges; arm64-v8a only; the app is built from the Yakushi 0.16.16 server/web UI and the Yashi standalone shell. Install: sideload yashi-standalone-release-<date>.apk."
+          NOTES="Early alpha build of **Yashi** - a standalone Android app that merges the manga server and the web frontend into one app. No separate server, no accounts/login: the app starts the bundled server on loopback and opens the reader/frontend directly. Sources (extensions) are managed from the new **Sources** tab in the frontend, using the same prebuilt extension catalog as the Yakushi server. Notes: this is an alpha, expect rough edges; arm64-v8a only; the app is built from the Yakushi 0.16.16 server/web UI and the Yashi standalone shell. Install: sideload yashi-standalone-release-<date>.apk. Package: com.yakushiandroid.android (installs alongside the Yakushi server)."
           gh release create "$TAG" \
             app/build/outputs/apk/debug/yashi-standalone-release-*.apk \
             --repo "$GITHUB_REPOSITORY" \

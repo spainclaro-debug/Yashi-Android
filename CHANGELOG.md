@@ -3,6 +3,24 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.2-alpha
+
+### Fixed
+
+- **Changed the application id to `com.yakushiandroid.android`** so Yashi no
+  longer conflicts with an installed Yakushi server / companion app. This is a
+  fresh package: uninstall the previous Yashi alpha once before installing this
+  build (its data is not migrated automatically).
+- Version reported by the APK is now derived from the release tag
+  (`alpha-0.1.2` → `0.1.2-alpha`, versionCode 102).
+
+## 0.1.1-alpha
+
+### Changed
+
+- Taller, tighter bottom navigation so the six tabs (including Sources) fit on
+  phone-width screens; `libtanoshi.so` rebuilt with the final Yashi web UI.
+
 ## 0.1.0-alpha
 
 ### Added

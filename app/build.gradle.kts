@@ -7,10 +7,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Version can be overridden from CI (`-PappVersionName=0.1.0-alpha -PappVersionCode=100`)
+// Version can be overridden from CI (`-PappVersionName=0.1.2-alpha -PappVersionCode=102`)
 // so tagged Android releases always carry an increasing version automatically.
-val appVersionName: String = providers.gradleProperty("appVersionName").orElse("0.1.0-alpha").get()
-val appVersionCode: Int = providers.gradleProperty("appVersionCode").orElse("100").get().toInt()
+val appVersionName: String = providers.gradleProperty("appVersionName").orElse("0.1.2-alpha").get()
+val appVersionCode: Int = providers.gradleProperty("appVersionCode").orElse("102").get().toInt()
 
 // Sideload APK file name, e.g. yashi-standalone-release-2026-12-06.apk.
 // CI passes -PapkDate=$(date -u +%F); local builds use the local date so the
@@ -44,7 +44,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.spainclaro.yashi"
+        applicationId = "com.yakushiandroid.android"
         minSdk = 26
         targetSdk = 35
         versionCode = appVersionCode
@@ -61,7 +61,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            // Keep the applicationId stable: CI publishes this variant, and the
+            // installed package must be com.yakushiandroid.android (no .debug).
             versionNameSuffix = "-debug"
             signingConfig = if (useSharedKeystore) {
                 signingConfigs.getByName("tanoshi")
@@ -73,8 +74,8 @@ android {
             isMinifyEnabled = false
             // Releases are only ever sideloaded; sign them with the same key
             // as the debug build so in-app updates can replace an installed
-            // build. Distribution uses the debug variant (`.debug`
-            // applicationId), which is what CI publishes.
+            // build. Distribution uses the debug variant, which is what CI
+            // publishes; both share the same applicationId.
             // See android/keystore/README.md.
             signingConfig = if (useSharedKeystore) {
                 signingConfigs.getByName("tanoshi")
