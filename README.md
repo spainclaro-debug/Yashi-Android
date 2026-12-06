@@ -76,6 +76,11 @@ Android Settings, Yashi moves downloads to the public folder on the next start.
 the APK (`libtanoshi.so`); installing the separate Yakushi server app is not
 needed and does not affect Yashi.
 
+Inside the Android WebView the app injects a few small compatibility fixes for
+the embedded frontend (paged-reader tap zones/height, centered reader settings,
+migration-dialog stacking); these only affect the app's WebView, not the web UI
+when opened in a normal browser. See `YashiRoot.kt`.
+
 ## Build
 
 Only JDK 17 and the Android SDK are needed; the native server, `libarchive` and

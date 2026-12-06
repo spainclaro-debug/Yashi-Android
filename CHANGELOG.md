@@ -3,6 +3,28 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.7-alpha
+
+### Fixed (Android WebView compatibility)
+
+The embedded frontend is designed for desktop browsers; inside the app's
+WebView some interactions needed help. These fixes are injected by the app and
+only affect WebView rendering:
+
+- **Paged reader works again.** In "Reader Mode: Paged" the page images were
+  intercepting the fixed tap zones, so tapping did nothing and pages appeared
+  stuck/not loading (and `100vh` could be wrong with `useWideViewPort`). The app
+  now sizes the reader to the real WebView height, lets taps reach the
+  next/previous zones with a capture-phase fallback, and keeps the reader bars
+  above the tap overlay. Continuous/webtoon reading is unaffected.
+- **Reader settings opens as a centered dialog.** Instead of a bottom sheet it
+  now appears in the middle of the screen, scrolls when taller than 80% of the
+  viewport and stays above the reader controls.
+- **Migrate from the manga page shows its sources.** The migration dialog now
+  wins over the manga page topbar (z-index) and can use the full viewport
+  height, so the source list is visible and scrollable. The Settings → Migrate
+  page is unchanged.
+
 ## 0.1.6-alpha
 
 ### Fixed
