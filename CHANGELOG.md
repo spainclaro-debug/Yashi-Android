@@ -3,6 +3,16 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.12-alpha
+
+### Fixed
+
+- **Tablet/wide-screen navigation rail.** At 1024px and wider the web UI turns
+  the bottom navigation into a left rail; the six tabs were stretching to fill
+  the whole screen height. They are now compact at the top of the rail and
+  **Settings is pinned to the bottom**. Phones keep the normal horizontal
+  bottom bar.
+
 ## 0.1.11-alpha
 
 ### Changed

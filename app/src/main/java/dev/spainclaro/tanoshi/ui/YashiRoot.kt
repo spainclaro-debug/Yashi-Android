@@ -374,10 +374,34 @@ private val GLOBAL_FIX_JS = """
   window.__yashiGlobalFix = true;
   var style = document.createElement('style');
   style.id = 'yashi-global-fix';
+  var navRail = '@media (min-width: 1024px) {' +
+    ' .bottombar {' +
+    ' display: flex !important;' +
+    ' flex-direction: column !important;' +
+    ' justify-content: flex-start !important;' +
+    ' top: calc(env(safe-area-inset-top) + 2rem) !important;' +
+    ' bottom: 0 !important;' +
+    ' height: auto !important;' +
+    ' width: 5rem !important;' +
+    ' padding: 0.75rem 0 calc(env(safe-area-inset-bottom) + 0.5rem) 0 !important;' +
+    ' overflow-y: auto !important;' +
+    ' }' +
+    ' .bottombar > a, .bottombar > button {' +
+    ' flex: 0 0 auto !important;' +
+    ' width: 100% !important;' +
+    ' margin: 0.35rem 0 !important;' +
+    ' padding: 0.5rem 0.1rem !important;' +
+    ' }' +
+    ' .bottombar > a[href$="/settings"] { margin-top: auto !important; }' +
+    ' }';
   style.textContent = [
     '.reader-settings.modal { z-index: 300 !important; }',
     '.migrate-modal { z-index: 500 !important; }',
-    'div[style*="z-index: 120"] { z-index: 500 !important; }'
+    'div[style*="z-index: 120"] { z-index: 500 !important; }',
+    // Tablet/desktop: the bottom bar becomes a left navigation rail. Keep the
+    // tab buttons compact at the top and pin Settings to the bottom instead of
+    // stretching all six buttons over the full height.
+    navRail
   ].join(String.fromCharCode(10));
   (document.head || document.documentElement).appendChild(style);
 
