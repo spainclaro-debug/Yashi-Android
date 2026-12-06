@@ -292,6 +292,7 @@ private fun YashiWebView(port: Int, token: String) {
                         injectGlobalFixes(view)
                         injectReaderFixes(view, url)
                         injectMigrationFix(view)
+                        injectAutoBackup(view)
                     }
 
                     override fun doUpdateVisitedHistory(
@@ -303,6 +304,7 @@ private fun YashiWebView(port: Int, token: String) {
                         injectGlobalFixes(view)
                         injectReaderFixes(view, url)
                         injectMigrationFix(view)
+                        injectAutoBackup(view)
                     }
 
                     override fun onReceivedError(
@@ -366,6 +368,10 @@ private fun injectReaderFixes(view: WebView?, url: String?) {
 
 private fun injectMigrationFix(view: WebView?) {
     view?.evaluateJavascript(MIGRATION_FIX_JS, null)
+}
+
+private fun injectAutoBackup(view: WebView?) {
+    view?.evaluateJavascript(AUTO_BACKUP_JS, null)
 }
 
 private val GLOBAL_FIX_JS = """
@@ -593,6 +599,7 @@ private val READER_FIX_JS = """
   var style = document.createElement('style');
   style.id = 'yashi-reader-fix';
   (document.head || document.documentElement).appendChild(style);
+  var lastCss = '';
 
   function pagedActive() {
     // The safest mode detection is the rendered reader itself: the paged
@@ -602,36 +609,74 @@ private val READER_FIX_JS = """
     return !!document.getElementById('next') && !document.getElementById('chapter-end-sentinel');
   }
 
+  function activeFit() {
+    // Reader settings buttons: Height / Width / All. The active one carries
+    // the .active class from the frontend's signal.
+    var buttons = document.querySelectorAll('.reader-settings button');
+    for (var i = 0; i < buttons.length; i++) {
+      var label = (buttons[i].textContent || '').trim();
+      if ((label === 'Height' || label === 'Width' || label === 'All') && buttons[i].classList.contains('active')) {
+        return label.toLowerCase();
+      }
+    }
+    return 'all';
+  }
+
+  function fitImageRule(fit, h, double) {
+    var common = ' object-fit: contain !important; pointer-events: none !important;';
+    if (double) {
+      if (fit === 'height') {
+        return '#page-list > img { height: ' + h + 'px !important; width: auto !important; max-height: ' + h + 'px !important; max-width: 50vw !important; margin: 0 !important;' + common + ' }';
+      }
+      if (fit === 'width') {
+        return '#page-list > img { width: 50vw !important; height: auto !important; max-height: none !important; max-width: 50vw !important; margin: 0 !important;' + common + ' }';
+      }
+      return '#page-list > img { width: 50vw !important; height: auto !important; max-width: 50vw !important; max-height: ' + h + 'px !important; margin: 0 !important;' + common + ' }';
+    }
+    if (fit === 'height') {
+      return '#page-list > img { height: ' + h + 'px !important; width: auto !important; max-height: ' + h + 'px !important; max-width: none !important; margin: auto !important;' + common + ' }';
+    }
+    if (fit === 'width') {
+      return '#page-list > img { width: 100vw !important; height: auto !important; max-height: none !important; max-width: none !important; margin: auto !important;' + common + ' }';
+    }
+    return '#page-list > img { width: auto !important; height: auto !important; max-width: 100vw !important; max-height: ' + h + 'px !important; margin: auto !important;' + common + ' }';
+  }
+
   window.__yashiApplyReaderFix = function() {
     var paged = pagedActive();
     window.__yashiPaged = paged;
     if (!paged) {
-      // Continuous/webtoon must keep normal document scrolling: never leave
-      // the paged fixed-height/overflow rules or pointer-event overrides on.
-      style.textContent = '';
+      if (lastCss !== '') {
+        style.textContent = '';
+        lastCss = '';
+      }
       return;
     }
     var h = window.innerHeight || document.documentElement.clientHeight || 0;
     if (!h) return;
     var pageList = document.getElementById('page-list');
-    // The original double-page renderer centres the flex row; single-page does
-    // not. Use that to give double its two 50% columns without side/middle
-    // margins, matching the browser frontend's gapless spread.
     var double = !!pageList && getComputedStyle(pageList).justifyContent === 'center';
-    var imageRule = double
-      ? '#page-list > img { width: 50% !important; height: ' + h + 'px !important; max-width: 50% !important; max-height: ' + h + 'px !important; object-fit: contain !important; pointer-events: none !important; margin: 0 !important; }'
-      : '#page-list > img { width: auto !important; height: auto !important; max-width: 100vw !important; max-height: ' + h + 'px !important; object-fit: contain !important; pointer-events: none !important; margin: auto !important; }';
-    style.textContent = [
-      '#page-list { width: 100vw !important; height: ' + h + 'px !important; overflow: hidden !important; }',
-      imageRule,
+    var fit = activeFit();
+    var rules = [
+      '#page-list { width: 100vw !important; height: ' + h + 'px !important; overflow-x: hidden !important; overflow-y: ' + (fit === 'width' ? 'auto' : 'hidden') + ' !important; display: flex !important; }',
+      fitImageRule(fit, h, double),
       '#next, #prev, #hide-bar { pointer-events: auto !important; touch-action: manipulation !important; }',
       '.reader-settings.modal { z-index: 300 !important; }',
       '.topbar { z-index: 220 !important; }',
       '.bottombar { z-index: 210 !important; }'
-    ].join('\n');
+    ];
+    var css = rules.join(String.fromCharCode(10));
+    if (css !== lastCss) {
+      style.textContent = css;
+      lastCss = css;
+    }
   };
   window.__yashiApplyReaderFix();
   window.addEventListener('resize', window.__yashiApplyReaderFix);
+  document.addEventListener('click', function() {
+    // Re-apply right after a settings button (Fit) changed the signals.
+    setTimeout(function() { if (window.__yashiApplyReaderFix) window.__yashiApplyReaderFix(); }, 80);
+  }, true);
 
   document.addEventListener('click', function(e) {
     if (!window.__yashiPaged) return;
@@ -655,7 +700,7 @@ private val READER_FIX_JS = """
 
   setInterval(function() {
     if (window.__yashiApplyReaderFix) window.__yashiApplyReaderFix();
-  }, 600);
+  }, 500);
 })();
 """.trimIndent()
 
@@ -865,5 +910,76 @@ private val MIGRATION_FIX_JS = """
       }, 1200);
     }
   }, 700);
+})();
+""".trimIndent()
+
+private val AUTO_BACKUP_JS = """
+(function() {
+  if (window.__yashiAutoBackup) return;
+  window.__yashiAutoBackup = true;
+
+  function authToken() {
+    try {
+      var raw = localStorage.getItem('token') || '';
+      if (!raw) return '';
+      try {
+        var parsed = JSON.parse(raw);
+        if (typeof parsed === 'string') return parsed;
+      } catch (e) {}
+      return raw.replace(/^"|"$/g, '');
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function dateKey() {
+    var d = new Date();
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  var running = false;
+
+  // Keep a daily library/history backup in Downloads so a bad update, an
+  // uninstall or cleared app data never means starting over. Restorable from
+  // Settings -> Backup and Restore.
+  function maybeBackup() {
+    if (running) return;
+    var token = authToken();
+    if (!token) return;
+    var bridge = window.TanoshiApp;
+    if (!bridge || !bridge.saveBackup) return;
+    var key = dateKey();
+    try {
+      if (localStorage.getItem('yashi:autobackup') === key) return;
+    } catch (e) {
+      return;
+    }
+    running = true;
+    fetch('/graphql', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: JSON.stringify({ query: 'query { exportBackup }' })
+    }).then(function(response) {
+      return response.json();
+    }).then(function(body) {
+      var data = body && body.data && body.data.exportBackup;
+      if (typeof data !== 'string' || data.length < 20) throw new Error('empty backup');
+      var result = bridge.saveBackup('yashi-auto-backup-' + key + '.json', data);
+      if (typeof result === 'string' && result.indexOf('OK') === 0) {
+        try { localStorage.setItem('yashi:autobackup', key); } catch (e) {}
+      }
+    }).catch(function() {
+      // Retried on the next tick (e.g. server still starting).
+    }).then(function() {
+      running = false;
+    });
+  }
+
+  setTimeout(maybeBackup, 12000);
+  setInterval(maybeBackup, 120000);
 })();
 """.trimIndent()

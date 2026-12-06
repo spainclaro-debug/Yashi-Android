@@ -3,6 +3,26 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.13-alpha
+
+### Fixed
+
+- **Reader settings → Fit works again in paged mode.** The WebView
+  compatibility CSS used to force a single image size for every fit mode, so
+  Height/Width/All had no visible effect. It now reads the active Fit button
+  and applies the matching size (Width mode allows vertical scrolling), while
+  keeping the paged tap zones and page turning working.
+
+### Added
+
+- **Daily automatic backup.** Once a day Yashi exports the library/history/
+  settings backup through the existing save-backup bridge and writes it to
+  Downloads as `yashi-auto-backup-<date>.json`. Restore it any time from
+  Settings → Backup and Restore. This means a lost app install no longer
+  means starting over. (Normal in-place APK updates never clear app data —
+  Android only clears it when the app is uninstalled or its storage is
+  explicitly cleared.)
+
 ## 0.1.12-alpha
 
 ### Fixed
