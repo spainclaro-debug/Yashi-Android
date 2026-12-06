@@ -3,6 +3,21 @@
 Yashi has its own version line. This repository starts at the first early
 build, published as pre-releases tagged `alpha-*`.
 
+## 0.1.8-alpha
+
+### Fixed
+
+- **Migrate from the manga page now shows the sources.** On the phone's
+  WebView the embedded frontend could render the "Migrate manga to source"
+  dialog with an empty list (its source fetch shares a loader with the manga
+  detail request). The app now keeps the frontend's list when it arrives and
+  otherwise fills the dialog from the same GraphQL data, then starts the normal
+  migration flow (`migration:state` + destination catalogue). The dialog is
+  also widened to match the server frontend instead of the narrow column, and
+  shows loading/error states with a Retry button.
+- Reader-mode paged reading and the centered reader-settings dialog from
+  0.1.7 are unchanged.
+
 ## 0.1.7-alpha
 
 ### Fixed (Android WebView compatibility)

@@ -291,6 +291,7 @@ private fun YashiWebView(port: Int, token: String) {
                         // doUpdateVisitedHistory below.
                         injectGlobalFixes(view)
                         injectReaderFixes(view, url)
+                        injectMigrationFix(view)
                     }
 
                     override fun doUpdateVisitedHistory(
@@ -301,6 +302,7 @@ private fun YashiWebView(port: Int, token: String) {
                         super.doUpdateVisitedHistory(view, url, isReload)
                         injectGlobalFixes(view)
                         injectReaderFixes(view, url)
+                        injectMigrationFix(view)
                     }
 
                     override fun onReceivedError(
@@ -360,6 +362,10 @@ private fun injectReaderFixes(view: WebView?, url: String?) {
     val path = runCatching { Uri.parse(url).path }.getOrNull() ?: return
     if (!path.startsWith("/chapter")) return
     view.evaluateJavascript(READER_FIX_JS, null)
+}
+
+private fun injectMigrationFix(view: WebView?) {
+    view?.evaluateJavascript(MIGRATION_FIX_JS, null)
 }
 
 private val GLOBAL_FIX_JS = """
@@ -459,3 +465,188 @@ private val READER_FIX_JS = """
 })();
 """.trimIndent()
 
+
+/**
+ * Migration dialog fallback.
+ *
+ * On some WebViews the per-manga "Migrate manga to source" dialog renders its
+ * source list empty (the embedded frontend fetches it through a loader shared
+ * with the manga detail request). The dialog is also much narrower than the
+ * server frontend. This script keeps the web UI's own behaviour when its list
+ * arrives; otherwise it fetches the installed sources itself, renders the same
+ * migration actions, and starts the normal migration flow by writing the
+ * frontend's `migration:state` and opening the destination catalogue page.
+ */
+private val MIGRATION_FIX_JS = """
+(function() {
+  if (window.__yashiMigrationFix) return;
+  window.__yashiMigrationFix = true;
+
+  function authToken() {
+    try {
+      var raw = localStorage.getItem('token') || '';
+      if (!raw) return '';
+      try {
+        var parsed = JSON.parse(raw);
+        if (typeof parsed === 'string') return parsed;
+      } catch (e) {}
+      return raw.replace(/^"|"$/g, '');
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function gql(query) {
+    return fetch('/graphql', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + authToken()
+      },
+      body: JSON.stringify({ query: query })
+    }).then(function(response) {
+      return response.json();
+    }).then(function(body) {
+      if (body && body.errors && body.errors.length) {
+        throw new Error(body.errors[0].message || 'GraphQL error');
+      }
+      return body.data || {};
+    });
+  }
+
+  function currentManga() {
+    var byId = location.pathname.match(/^\/manga\/(\d+)/);
+    if (byId) {
+      return gql('{ manga(id: ' + byId[1] + ') { id title source { id name } } }')
+        .then(function(data) { return data.manga; });
+    }
+    var byPath = location.pathname.match(/^\/manga\/(\d+)\/([^\/?#]+)/);
+    if (byPath) {
+      var encoded = byPath[2].replace(/-/g, '+').replace(/_/g, '/');
+      while (encoded.length % 4) encoded += '=';
+      var path;
+      try { path = atob(encoded); } catch (e) { return Promise.reject(new Error('invalid manga path')); }
+      return gql('{ mangaBySourcePath(sourceId: ' + byPath[1] + ', path: ' + JSON.stringify(path) + ') { id title source { id name } } }')
+        .then(function(data) { return data.mangaBySourcePath; });
+    }
+    return Promise.reject(new Error('not a manga page'));
+  }
+
+  function renderSources(container) {
+    container.dataset.yashiSources = 'loading';
+    container.textContent = '';
+    var loading = document.createElement('div');
+    loading.textContent = 'Loading sources…';
+    loading.style.padding = '0.5rem';
+    loading.style.opacity = '0.8';
+    container.appendChild(loading);
+
+    Promise.all([
+      currentManga(),
+      gql('{ installedSources(checkUpdate: false) { id name } }')
+    ]).then(function(results) {
+      var manga = results[0];
+      var sources = (results[1] && results[1].installedSources) || [];
+      if (!manga || !manga.id || !manga.source) throw new Error('manga not found');
+      container.textContent = '';
+      sources.forEach(function(source) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'action-button';
+        button.textContent = source.name;
+        button.style.display = 'block';
+        button.style.width = '100%';
+        button.style.textAlign = 'left';
+        button.style.padding = '0.6rem 0.75rem';
+        button.style.margin = '0.3rem 0';
+        button.style.borderRadius = '0.5rem';
+        button.style.background = 'var(--background-color-200)';
+        button.style.color = 'var(--color)';
+        button.style.border = 'none';
+        button.style.fontSize = '0.95rem';
+        button.addEventListener('click', function() {
+          var state = {
+            from_manga_id: Number(manga.id),
+            from_source_id: Number(manga.source.id),
+            from_title: manga.title,
+            to_source_id: Number(source.id)
+          };
+          try {
+            localStorage.setItem('migration:state', JSON.stringify(state));
+          } catch (e) {
+            return;
+          }
+          location.href = '/catalogue/' + String(source.id) + '?query=' + encodeURIComponent(manga.title || '');
+        });
+        container.appendChild(button);
+      });
+      if (!sources.length) {
+        var none = document.createElement('div');
+        none.textContent = 'No installed sources';
+        none.style.padding = '0.5rem';
+        none.style.opacity = '0.8';
+        container.appendChild(none);
+      }
+      container.dataset.yashiSources = 'done';
+    }).catch(function(error) {
+      container.dataset.yashiSources = 'error';
+      container.textContent = '';
+      var message = document.createElement('div');
+      message.textContent = 'Could not load sources: ' + (error && error.message ? error.message : error);
+      message.style.padding = '0.5rem';
+      message.style.color = '#ff8a80';
+      container.appendChild(message);
+      var retry = document.createElement('button');
+      retry.textContent = 'Retry';
+      retry.style.margin = '0.5rem 0';
+      retry.style.padding = '0.4rem 0.75rem';
+      retry.addEventListener('click', function() {
+        container.dataset.yashiSources = '';
+        renderSources(container);
+      });
+      container.appendChild(retry);
+    });
+  }
+
+  var activeModal = null;
+
+  setInterval(function() {
+    if (location.pathname.indexOf('/manga') !== 0) return;
+    var modal = document.querySelector('.migrate-modal');
+    if (!modal) {
+      activeModal = null;
+      return;
+    }
+    var box = modal.firstElementChild;
+    if (!box) return;
+
+    // Match the server frontend's dialog proportions instead of the narrow
+    // min/max width column the manga page uses.
+    box.style.width = 'min(92vw, 28rem)';
+    box.style.maxWidth = '92vw';
+    box.style.minWidth = '0';
+    box.style.borderRadius = '0.75rem';
+    box.style.maxHeight = '80vh';
+    box.style.overflow = 'hidden';
+
+    if (modal !== activeModal) {
+      activeModal = modal;
+      var container = null;
+      Array.from(box.children).forEach(function(child) {
+        if (child.tagName === 'DIV' && child.style && child.style.overflowY === 'auto') {
+          container = child;
+        }
+      });
+      if (!container) return;
+      // Give the embedded frontend's own fetch a moment; only take over when
+      // it still renders an empty list.
+      setTimeout(function() {
+        if (!document.body.contains(modal)) return;
+        if (container.querySelector('button')) return;
+        if (container.dataset.yashiSources === 'loading' || container.dataset.yashiSources === 'done') return;
+        renderSources(container);
+      }, 1200);
+    }
+  }, 700);
+})();
+""".trimIndent()
